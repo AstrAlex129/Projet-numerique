@@ -741,7 +741,7 @@ if __name__ == "__main__" :
     t0 = 0                      # s             - temps initial d'étude
     xi0 = 1/R0                      # à vérifier (m^-1) # initialiser correctement
 
-    N = 1000 # Nb d'itération
+    N = 10000 # Nb d'itération
     # xi = np.cos(np.linspace(-1,1,N)*N/np.pi) # 1 # Correspond au xi 
     xi = np.cos(np.pi*np.arange(N)/(N-1))
         
@@ -830,6 +830,7 @@ if __name__ == "__main__" :
     # Représentation grahique
     #========================================
     
+    '''
     # Variable repère sphérique
     theta = np.arange(0,np.pi,N) # rad
     phi = np.arange(0,2*np.pi,N) # rad
@@ -843,9 +844,9 @@ if __name__ == "__main__" :
 
     ## Représentation graphique
     
-    fig = plt.figure(dpi=100, figsize=(10,10))
+    fig = plt.figure(dpi=100, figsize=(7,8))
 
-    '''
+    
     R_max = max(np.max(np.abs(x_fixe)),np.max(np.abs(y_fixe)),np.max(np.abs(z_fixe)),np.max(np.abs(x_osc)),np.max(np.abs(y_osc)),np.max(np.abs(z_osc)))
 
     # Affichage des sphères fixe et mobile
@@ -892,57 +893,68 @@ if __name__ == "__main__" :
     rho_centre = [rho[N//2] for rho in rho_evolution]
     rho_surface = [rho[-1] for rho in rho_evolution]
     rho_moyenne = [np.mean(rho) for rho in rho_evolution]
-    rho_mat = np.array(rho_evolution)
+    # rho_mat = np.array(rho_evolution)
+
+    fig = plt.figure(dpi=100, figsize=(11,5))
     
-    ax2_1 = fig.add_subplot(1,2,1)
+    ax2_1 = fig.add_subplot()
     #ax2_1.plot(t_evolution, rho_evolution, '-', color = 'blue', label = "$rho (t)$")
-    ax2_1.plot(t_evolution,rho_centre,'-',color='blue',label=r'$\rho(\xi=0,t)$')
+    ax2_1.plot(t_evolution,rho_centre,'-',color='red',label=r'$\rho(\xi=0,t)$')
     ax2_1.plot(t_evolution,rho_surface,'-',color='blue',label=r'$\rho(\xi=1,t)$')
-    ax2_1.plot(t_evolution,rho_moyenne,'-',color='blue',label=r'$\langle\rho\rangle(t)$')
+    ax2_1.plot(t_evolution,rho_moyenne,'-',color='cyan',label=r'$\langle\rho\rangle(t)$')
     ax2_1.set_xlabel("temps $t$ en $s$")
-    ax2_1.set_ylabel("$\\rho$ en $kg.m^{-3}$")
+    ax2_1.set_ylabel(r"$\rho$ en $kg.m^{-3}$")
     ax2_1.legend(loc='best')
     ax2_1.grid(True)
-    ax2_1.set_title("Evolution des grandeurs au fil du temps \n lors de l'oscillation de l'étoile à neutron")
+    ax2_1.set_title(f"Evolution de rho au fil du temps \n lors de l'oscillation de l'étoile à neutron (N = {N})")
+    
+    plt.savefig(f"Etude de rho à l'équilibre, sans perturbation pour N = {N}.pdf")
 
-    rho_mat = np.array(rho_evolution)
-
-    ax2_2 = fig.add_subplot(1,2,2)
-
-    im = ax2_2.imshow(rho_mat,aspect='auto',origin='lower',extent=[xi.min(),xi.max(),t_evolution.min(),t_evolution.max()])
-
-    fig.colorbar(im, ax=ax2_2, label=r'$\rho$')
-
-    ax2_2.set_xlabel(r'$\xi$')
-    ax2_2.set_ylabel('Temps')
-    ax2_2.set_title("Evolution de la densité")
-
-    '''
+    
     #===================
     # Etude de v
     #===================
 
-    ax3 = fig.add_subplot()
-    ax3.plot(t_evolution, v_evolution, '-', color = 'purple', label = "$w(t)$")
-    ax3.set_xlabel("temps $t$ en $s$")
-    ax3.set_ylabel("$w$ en $.s^{-1}$")
-    ax3.legend(loc='best')
-    ax3.grid(True)
+    v_centre = [v[N//2] for v in v_evolution]
+    v_surface = [v[-1] for v in v_evolution]
+    v_moyenne = [np.mean(v) for v in v_evolution]
+    # v_mat = np.array(v_evolution)
+
+    fig = plt.figure(dpi=100, figsize=(11,5))
+        
+    ax3_1 = fig.add_subplot()
+    #ax3_1.plot(t_evolution, v_evolution, '-', color = 'blue', label = "$v (t)$")
+    ax3_1.plot(t_evolution,v_centre,'-',color='red',label=r'$v(\xi=0,t)$')
+    ax3_1.plot(t_evolution,v_surface,'-',color='blue',label=r'$v(\xi=1,t)$')
+    ax3_1.plot(t_evolution,v_moyenne,'-',color='cyan',label=r'$\langle v\rangle(t)$')
+    ax3_1.set_xlabel("temps $t$ en $s$")
+    ax3_1.set_ylabel("$v$ en $m.s^{-1}$")
+    ax3_1.legend(loc='best')
+    ax3_1.grid(True)
+    ax3_1.set_title(f"Evolution de v au fil du temps \n lors de l'oscillation de l'étoile à neutron (N = {N})")
+    plt.savefig(f"Etude de v à l'équilibre, sans perturbation pour N = {N}.pdf")
+    
 
     #===================
     # Etude de R
     #===================
+    R_moyenne = [np.mean(R) for R in R_evolution]
+    # R_mat = np.array(R_evolution)
+
+    fig = plt.figure(dpi=100, figsize=(11,5))
 
     ax4 = fig.add_subplot()
-    ax4.plot(t_evolution, R_evolution, '-', color = 'cyan', label = "$R(t)$")
+    ax4.plot(t_evolution, R_moyenne, '-', color = 'cyan', label = "$R(t)$")
     ax4.set_xlabel("temps $t$ en $s$")
     ax4.set_ylabel("$R$ en $m$")
     ax4.legend(loc='best')
     ax4.grid(True)
-
+    ax4.set_title(f"Evolution de R au fil du temps \n lors de l'oscillation de l'étoile à neutron (N={N})")
+    plt.savefig(f"Etude de R à l'équilibre, sans perturbation pour N = {N}.pdf")
     
-
+    
+    
     plt.tight_layout()
     plt.show()
-    '''
+    
     
