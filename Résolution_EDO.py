@@ -88,11 +88,11 @@ def cheb_diff_matrix(N):
                 if (
                     i_idx == 0
                 ):  # Modified: x = -1 is now at index 0, so the sign flips to negative
-                    D[i_idx, j_idx] = -(2.0 * n**2 + 1.0) / 6.0
+                    D[i_idx, j_idx] = (2.0 * n**2 + 1.0) / 6.0
                 elif (
                     i_idx == n
                 ):  # Modified: x = 1 is now at index n, so the sign flips to positive
-                    D[i_idx, j_idx] = (2.0 * n**2 + 1.0) / 6.0
+                    D[i_idx, j_idx] = -(2.0 * n**2 + 1.0) / 6.0
                 else:
                     D[i_idx, j_idx] = -x[i_idx] / (2.0 * (1.0 - x[i_idx] ** 2))
 
@@ -312,12 +312,29 @@ def F_spatiotemp_euler_spec(rho, v, R, xi, t, D):
     # F[1:-1] = -w[1:-1]*R0*w0*xi[1:-1]*((w[2:]-w[:-2])/(2*dxi))
 
     # L[1:-1] = F[1:-1] + S[1:-1]
-
+    '''
     # En sachant que l'on a nabla(P) + rho(nabla(U)) = 0
-    print(f'T_press = {np.max(np.abs(T_press))}')
-    print(f'T_grav = {np.max(np.abs(T_grav))}')
-    print(f'La différence des deux vaut : {np.max(np.abs(T_press + T_grav))}')
-    
+    print(f'T_press_min = {np.min(np.abs(T_press))} et T_press_max = {np.max(np.abs(T_press))}')
+    print(f'T_grav_min = {np.min(np.abs(T_grav))} et T_grav_max = {np.max(np.abs(T_grav))}')
+    # print(f'La différence des deux vaut : {np.max(np.abs(T_press + T_grav))}')
+    print()
+
+    i_press = np.argmax(np.abs(T_press))
+    i_grav = np.argmax(np.abs(T_grav))
+
+    print(i_press)
+    print(i_grav)
+
+    #plt.figure()
+
+    #plt.plot(T_grav[5:-5], label="Gravité")
+    #plt.plot(T_press[5:-5], label="Pression")
+
+    #plt.legend()
+    #plt.grid()
+
+    #plt.show()
+    '''
     return L
 
 def F_geometrique_spec(v) : # correspond à la dernière valeur de v tel que v va être un float (revoir)
@@ -733,12 +750,12 @@ if __name__ == "__main__" :
     dt = 1e-6     # Pas de temps
 
     # Grandeur numérique remplacement
-    tau = np.random.uniform() # 1
+    tau = 1 # 1
     sigma = np.linspace(0,1,N) # non utilisé, conservation de xi puisque xi = sqrt(sigma)
     r = xi*R0
 
     # Variables à l'équilibre
-    rho_c = 1.9891e18                                       # kg/m-3 - densité de l'étoile à neutron à l'équilibre                     
+    rho_c = 1 # 1.9891e18                                       # kg/m-3 - densité de l'étoile à neutron à l'équilibre                     
     r0 = np.sqrt((np.pi*K)/(2*G))                           # m - rayon numérique initiale    
     rho0_eq = rho_c*np.sinc(np.pi*(r/r0))
     U0_eq = -2*K*rho_c*(1+np.sinc(np.pi*(r/r0)))
@@ -765,13 +782,13 @@ if __name__ == "__main__" :
     res_grandeur,t = AB3_spatiotemp_base(f,Y,h,N)
 
     rho_evolution = [Yg[0] for Yg in res_grandeur] 
-    w_evolution = [Yg[1] for Yg in res_grandeur] 
+    v_evolution = [Yg[1] for Yg in res_grandeur] 
     R_evolution = [Yg[2] for Yg in res_grandeur] 
 
     # print(np.max(np.abs(F_spatiotemp_continuite(rho0_list, w0_list, R0_list, xi, 0))))
     # print(np.max(np.abs(F_spatiotemp_euler(rho0_list, w0_list, R0_list, xi, 0))))
 
-    t_evolution = np.arange(0,t,N)
+    t_evolution = np.linspace(0,t,N+1)
 
     
     #========================================
@@ -783,7 +800,7 @@ if __name__ == "__main__" :
     fnum = icheb_transform(D@cheb_transform(f))
     fexact = np.pi*np.cos(np.pi*xi)
     print(f' les deux valeurs sont-elles égales : {np.max(abs(fnum-fexact))}')
-    '''
+    
 
     # Fonction euler :
     L_euler_init = F_spatiotemp_euler_spec(rho0_list, v0_list, R0_list, xi, 0, D)
@@ -799,7 +816,16 @@ if __name__ == "__main__" :
     Df_exact = np.pi*np.cos(np.pi*xi)
     print("Erreur =", np.max(np.abs(Df_num-Df_exact)))
     print("Erreur2 =",np.max(np.abs(Df_num + Df_exact)))
+    print(np.max(np.abs(D @ np.ones(N))))
 
+    row_sum = np.sum(D, axis=1)
+
+    print(np.max(np.abs(row_sum)))
+
+    plt.plot(row_sum)
+    plt.grid()
+    plt.show()
+    '''
     #========================================
     # Représentation grahique
     #========================================
@@ -812,13 +838,14 @@ if __name__ == "__main__" :
     valeurs_sph_fixes = sphere_numerique(R0, theta, phi) # Coordonnées de la sphère fixe
     valeurs_sph_oscillantes = sphere_physique(R_evolution, theta, phi) # Coordonnées de la sphère oscillante 
 
-    x_fixe, y_fixe, z_fixe = valeurs_sph_fixes[0], valeurs_sph_fixes[1], valeurs_sph_fixes[2]
-    x_osc, y_osc, z_osc = valeurs_sph_oscillantes[0], valeurs_sph_oscillantes[1], valeurs_sph_oscillantes[2]
+    # x_fixe, y_fixe, z_fixe = valeurs_sph_fixes[0], valeurs_sph_fixes[1], valeurs_sph_fixes[2]
+    # x_osc, y_osc, z_osc = valeurs_sph_oscillantes[0], valeurs_sph_oscillantes[1], valeurs_sph_oscillantes[2]
 
     ## Représentation graphique
     
     fig = plt.figure(dpi=100, figsize=(10,10))
 
+    '''
     R_max = max(np.max(np.abs(x_fixe)),np.max(np.abs(y_fixe)),np.max(np.abs(z_fixe)),np.max(np.abs(x_osc)),np.max(np.abs(y_osc)),np.max(np.abs(z_osc)))
 
     # Affichage des sphères fixe et mobile
@@ -854,25 +881,59 @@ if __name__ == "__main__" :
     
     ax1.plot_wireframe(x_fixe,y_fixe,z_fixe,color='green',alpha=0.1,label='sphère numérique - fixe')
     ax1.plot_wireframe(x_osc[-1],y_osc[-1],z_osc[-1],color='orange',alpha=0.5,label='sphère physique - oscillante')
-
+    '''
     
     # Affichage des différentes grandeurs calculées par rapport au temps
-    ax2 = fig.add_subplot(1,3,1)
-    ax2.plot(t_evolution, rho_evolution, '-', color = 'blue', label = "$rho (t)$")
-    ax2.set_xlabel("temps $t$ en $s$")
-    ax2.set_ylabel("$\\rho$ en $kg.m^{-3}$")
-    ax2.legend(loc='best')
-    ax2.grid(True)
-    ax2.set_title("Evolution des grandeurs au fil du temps \n lors de l'oscillation de l'étoile à neutron")
+    
+    #===================
+    # Etude de rho
+    #===================
 
-    ax3 = fig.add_subplot(1,3,2)
-    ax3.plot(t_evolution, w_evolution, '-', color = 'purple', label = "$w(t)$")
+    rho_centre = [rho[N//2] for rho in rho_evolution]
+    rho_surface = [rho[-1] for rho in rho_evolution]
+    rho_moyenne = [np.mean(rho) for rho in rho_evolution]
+    rho_mat = np.array(rho_evolution)
+    
+    ax2_1 = fig.add_subplot(1,2,1)
+    #ax2_1.plot(t_evolution, rho_evolution, '-', color = 'blue', label = "$rho (t)$")
+    ax2_1.plot(t_evolution,rho_centre,'-',color='blue',label=r'$\rho(\xi=0,t)$')
+    ax2_1.plot(t_evolution,rho_surface,'-',color='blue',label=r'$\rho(\xi=1,t)$')
+    ax2_1.plot(t_evolution,rho_moyenne,'-',color='blue',label=r'$\langle\rho\rangle(t)$')
+    ax2_1.set_xlabel("temps $t$ en $s$")
+    ax2_1.set_ylabel("$\\rho$ en $kg.m^{-3}$")
+    ax2_1.legend(loc='best')
+    ax2_1.grid(True)
+    ax2_1.set_title("Evolution des grandeurs au fil du temps \n lors de l'oscillation de l'étoile à neutron")
+
+    rho_mat = np.array(rho_evolution)
+
+    ax2_2 = fig.add_subplot(1,2,2)
+
+    im = ax2_2.imshow(rho_mat,aspect='auto',origin='lower',extent=[xi.min(),xi.max(),t_evolution.min(),t_evolution.max()])
+
+    fig.colorbar(im, ax=ax2_2, label=r'$\rho$')
+
+    ax2_2.set_xlabel(r'$\xi$')
+    ax2_2.set_ylabel('Temps')
+    ax2_2.set_title("Evolution de la densité")
+
+    '''
+    #===================
+    # Etude de v
+    #===================
+
+    ax3 = fig.add_subplot()
+    ax3.plot(t_evolution, v_evolution, '-', color = 'purple', label = "$w(t)$")
     ax3.set_xlabel("temps $t$ en $s$")
     ax3.set_ylabel("$w$ en $.s^{-1}$")
     ax3.legend(loc='best')
     ax3.grid(True)
 
-    ax4 = fig.add_subplot(1,3,3)
+    #===================
+    # Etude de R
+    #===================
+
+    ax4 = fig.add_subplot()
     ax4.plot(t_evolution, R_evolution, '-', color = 'cyan', label = "$R(t)$")
     ax4.set_xlabel("temps $t$ en $s$")
     ax4.set_ylabel("$R$ en $m$")
@@ -883,5 +944,5 @@ if __name__ == "__main__" :
 
     plt.tight_layout()
     plt.show()
-
+    '''
     
