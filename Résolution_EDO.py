@@ -9,6 +9,8 @@ Created on Tue Sep 29 15:51:06 2026
 # Bibliothèque
 import numpy as np 
 import matplotlib.pyplot as plt
+from numba import njit
+from timeit import default_timer as timer
 
 
 #=========================================
@@ -233,6 +235,7 @@ def cheb_spectral_division_by_x(fx):
 # Fonctions initiales
 #=========================================
 
+@njit(cache=True, fastmath=True)
 def F_spatiotemp_continuite_spec(rho, v, R, xi, t,D): 
     """ 
     Implémente la fonction totale de l'équation de continuité suite à la transition physique -> numérique.
@@ -273,6 +276,7 @@ def F_spatiotemp_continuite_spec(rho, v, R, xi, t,D):
 
     return L
 
+@njit(cache=True, fastmath=True)
 def F_spatiotemp_euler_spec(rho, v, R, xi, t, D): 
     """ 
     Implémente la fonction totale de l'équation d'Euler suite à la transition physique -> numérique.
@@ -312,29 +316,6 @@ def F_spatiotemp_euler_spec(rho, v, R, xi, t, D):
     # F[1:-1] = -w[1:-1]*R0*w0*xi[1:-1]*((w[2:]-w[:-2])/(2*dxi))
 
     # L[1:-1] = F[1:-1] + S[1:-1]
-    '''
-    # En sachant que l'on a nabla(P) + rho(nabla(U)) = 0
-    print(f'T_press_min = {np.min(np.abs(T_press))} et T_press_max = {np.max(np.abs(T_press))}')
-    print(f'T_grav_min = {np.min(np.abs(T_grav))} et T_grav_max = {np.max(np.abs(T_grav))}')
-    # print(f'La différence des deux vaut : {np.max(np.abs(T_press + T_grav))}')
-    print()
-
-    i_press = np.argmax(np.abs(T_press))
-    i_grav = np.argmax(np.abs(T_grav))
-
-    print(i_press)
-    print(i_grav)
-
-    #plt.figure()
-
-    #plt.plot(T_grav[5:-5], label="Gravité")
-    #plt.plot(T_press[5:-5], label="Pression")
-
-    #plt.legend()
-    #plt.grid()
-
-    #plt.show()
-    '''
     return L
 
 def F_geometrique_spec(v) : # correspond à la dernière valeur de v tel que v va être un float (revoir)
@@ -532,8 +513,9 @@ def RK4_spatiotemp_boucle(f, Y_init, h): # pour une grandeur
 #=========================================
 # Adam-Bashforth ordre 3
 #=========================================   
-    
-def AB3_spatiotemp_base(f, Y_init , h, N): # Pour une grandeur 
+  
+@njit(cache=True, fastmath=True)
+def AB3_spatiotemp_base(f, Y_init , h,N): # Pour une grandeur 
     """
     Evolution de chaque grandeur et obtention des valeurs souhaitées selon la fonction ou grandeur de référence (pour obtenir sa propre évolution)
 
@@ -570,12 +552,20 @@ def AB3_spatiotemp_base(f, Y_init , h, N): # Pour une grandeur
     Y = [Y2[0].copy(), Y2[1].copy(), Y2[2].copy()]
     # Y = [Y2[0].copy(), Y2[1].copy()]
     t = 2*h
+    n = 0
 
 
     res = [Y0,Y1,Y2]
     
     # Récupération des valeurs | Problématique sur l'utilisation du temps (ou pas)
-    for _ in range(2,N):
+
+    print(f'--- Début de la simulation ---')
+
+    while n <= N and t< 24*3600  : 
+
+        if n%500 == 0 :
+            print(f"Temps de simulation virtuelle t = {t} s et nombre d'itération à {n}")
+
         Y_next_rho = Y[0] + h*(23*F2_rho - 16*F1_rho + 5*F0_rho)/12
         Y_next_v = Y[1] + h*(23*F2_v   - 16*F1_v   + 5*F0_v)/12
         Y_next_R = Y[2] + h*(23*F2_R   - 16*F1_R   + 5*F0_R)/12
@@ -586,6 +576,7 @@ def AB3_spatiotemp_base(f, Y_init , h, N): # Pour une grandeur
         res.append([Y_next_rho.copy(), Y_next_v.copy(), Y_next_R.copy()])
         # res.append([Y_next_rho.copy(), Y_next_v.copy()])
         t_next = t + h
+        n += 1
 
         # mise à jour pour le prochain pas
         F0_rho, F0_v, F0_R = F1_rho, F1_v, F1_R
@@ -597,62 +588,7 @@ def AB3_spatiotemp_base(f, Y_init , h, N): # Pour une grandeur
         # F2_rho, F2_v = f[0](t_next, Y_next), f[1](t_next, Y_next)
         Y, t = Y_next, t_next
     
-    return res, t
-
-
-'''
-def Crank_Nicolson(f,Y,epsilon = 1e-10): # attention, faire pour chaque grandeur NOPE conservation RK4 et AB3
-    t = h
-    Y_n = Y
-
-    res = [Y_n]
-
-    for _ in range (N):
-
-        Y_prec_rho = Y_n[0]
-        Y_prec_w = Y_n[1]
-        Y_prec_R = Y_n[2]
-
-        f0_rho = f[0](t,Y_n)
-        f0_w = f[1](t,Y_n)
-        f0_R = f[2](t,Y_n)
-
-        # Utilisation de Euler explicite
-        Y_estim_rho = Y_prec_rho + dt*f0_rho 
-        Y_estim_w = Y_prec_w + dt*f0_w
-        Y_estim_R = Y_prec_R + dt*f0_R
-
-        erreur = 1
-
-        while erreur > epsilon :
-
-            Y_estim = [Y_estim_rho, Y_estim_w, Y_estim_R]
-
-            f_pred_rho = f[0](t + h,Y_estim)
-            f_pred_w = f[1](t + h,Y_estim)
-            f_pred_R = f[2](t + h,Y_estim)
-            
-            Y_corr_rho = Y_prec_rho + dt/2*(f0_rho + f_pred_rho)
-            Y_corr_w = Y_prec_w + dt/2*(f0_w + f_pred_w)
-            Y_corr_R = Y_prec_R + dt/2*(f0_R + f_pred_R)
-
-            Y_corr = [Y_corr_rho, Y_corr_w, Y_corr_R]
-            
-            erreur = max(np.max(np.abs(Y_corr_rho-Y_estim_rho)),np.max(np.abs(Y_corr_w-Y_estim_w)),np.max(np.abs(Y_corr_R-Y_estim_R)))
-
-            Y_estim_rho = Y_corr_rho
-            Y_estim_w = Y_corr_w
-            Y_estim_R = Y_corr_R
-
-        Y_next = Y_corr
-
-        Y_n = Y_next
-        t += h
-
-        res.append([Y_corr_rho.copy(), Y_corr_w.copy(), Y_corr_R.copy()])
-
-    return res, t 
-'''   
+    return res, t   
 
 #=========================================
 # Mise en place des sphères représentatives
@@ -741,7 +677,7 @@ if __name__ == "__main__" :
     t0 = 0                      # s             - temps initial d'étude
     xi0 = 1/R0                      # à vérifier (m^-1) # initialiser correctement
 
-    N = 10000 # Nb d'itération
+    N = 1000 # itération max
     # xi = np.cos(np.linspace(-1,1,N)*N/np.pi) # 1 # Correspond au xi 
     xi = np.cos(np.pi*np.arange(N)/(N-1))
         
@@ -762,7 +698,7 @@ if __name__ == "__main__" :
     w0 = v0/r0 
 
     # Variables d'algorithme 
-    h = tau*dt # durée donc cohérence avec l'oscillation des étoiles minutes, heures... ? 
+    h = dt*tau # s durée donc cohérence avec l'oscillation des étoiles minutes, heures... ? 
 
     ## Initialisation des tableaux initiales
     rho0_list = rho0_eq
@@ -779,7 +715,11 @@ if __name__ == "__main__" :
 
     ## Obtention des valeurs recherchées
 
+    start = timer()
     res_grandeur,t = AB3_spatiotemp_base(f,Y,h,N)
+    end = timer()
+
+    print(f'La simulation a durée, en temps réel, {end-start} s')
 
     rho_evolution = [Yg[0] for Yg in res_grandeur] 
     v_evolution = [Yg[1] for Yg in res_grandeur] 
@@ -788,7 +728,8 @@ if __name__ == "__main__" :
     # print(np.max(np.abs(F_spatiotemp_continuite(rho0_list, w0_list, R0_list, xi, 0))))
     # print(np.max(np.abs(F_spatiotemp_euler(rho0_list, w0_list, R0_list, xi, 0))))
 
-    t_evolution = np.linspace(0,t,N+1)
+    nb_iteration = len(rho_evolution[0])
+    t_evolution = np.linspace(0,t,nb_iteration)
 
     
     #========================================
@@ -890,7 +831,7 @@ if __name__ == "__main__" :
     # Etude de rho
     #===================
 
-    rho_centre = [rho[N//2] for rho in rho_evolution]
+    rho_centre = [rho[nb_iteration//2] for rho in rho_evolution]
     rho_surface = [rho[-1] for rho in rho_evolution]
     rho_moyenne = [np.mean(rho) for rho in rho_evolution]
     # rho_mat = np.array(rho_evolution)
@@ -899,23 +840,23 @@ if __name__ == "__main__" :
     
     ax2_1 = fig.add_subplot()
     #ax2_1.plot(t_evolution, rho_evolution, '-', color = 'blue', label = "$rho (t)$")
-    ax2_1.plot(t_evolution,rho_centre,'-',color='red',label=r'$\rho(\xi=0,t)$')
-    ax2_1.plot(t_evolution,rho_surface,'-',color='blue',label=r'$\rho(\xi=1,t)$')
-    ax2_1.plot(t_evolution,rho_moyenne,'-',color='cyan',label=r'$\langle\rho\rangle(t)$')
+    ax2_1.plot(t_evolution,rho_centre[: -(len(rho_evolution) - len(t_evolution))],'-',color='red',label=r'$\rho(\xi=0,t)$')
+    ax2_1.plot(t_evolution,rho_surface[: -(len(rho_evolution) - len(t_evolution))],'-',color='blue',label=r'$\rho(\xi=1,t)$')
+    ax2_1.plot(t_evolution,rho_moyenne[: -(len(rho_evolution) - len(t_evolution))],'-',color='cyan',label=r'$\langle\rho\rangle(t)$')
     ax2_1.set_xlabel("temps $t$ en $s$")
     ax2_1.set_ylabel(r"$\rho$ en $kg.m^{-3}$")
     ax2_1.legend(loc='best')
     ax2_1.grid(True)
-    ax2_1.set_title(f"Evolution de rho au fil du temps \n lors de l'oscillation de l'étoile à neutron (N = {N})")
+    ax2_1.set_title(f"Evolution de rho au fil du temps \n lors de l'oscillation de l'étoile à neutron (sans perturbation, N = {nb_iteration})")
     
-    plt.savefig(f"Etude de rho à l'équilibre, sans perturbation pour N = {N}.pdf")
+    plt.savefig(f"Etude de rho à l'équilibre, sans perturbation pour N = {nb_iteration}.pdf")
 
     
     #===================
     # Etude de v
     #===================
 
-    v_centre = [v[N//2] for v in v_evolution]
+    v_centre = [v[nb_iteration//2] for v in v_evolution]
     v_surface = [v[-1] for v in v_evolution]
     v_moyenne = [np.mean(v) for v in v_evolution]
     # v_mat = np.array(v_evolution)
@@ -924,15 +865,15 @@ if __name__ == "__main__" :
         
     ax3_1 = fig.add_subplot()
     #ax3_1.plot(t_evolution, v_evolution, '-', color = 'blue', label = "$v (t)$")
-    ax3_1.plot(t_evolution,v_centre,'-',color='red',label=r'$v(\xi=0,t)$')
-    ax3_1.plot(t_evolution,v_surface,'-',color='blue',label=r'$v(\xi=1,t)$')
-    ax3_1.plot(t_evolution,v_moyenne,'-',color='cyan',label=r'$\langle v\rangle(t)$')
+    ax3_1.plot(t_evolution,v_centre[: -(len(v_evolution) - len(t_evolution))],'-',color='red',label=r'$v(\xi=0,t)$')
+    ax3_1.plot(t_evolution,v_surface[: -(len(v_evolution) - len(t_evolution))],'-',color='blue',label=r'$v(\xi=1,t)$')
+    ax3_1.plot(t_evolution,v_moyenne[: -(len(v_evolution) - len(t_evolution))],'-',color='cyan',label=r'$\langle v\rangle(t)$')
     ax3_1.set_xlabel("temps $t$ en $s$")
     ax3_1.set_ylabel("$v$ en $m.s^{-1}$")
     ax3_1.legend(loc='best')
     ax3_1.grid(True)
-    ax3_1.set_title(f"Evolution de v au fil du temps \n lors de l'oscillation de l'étoile à neutron (N = {N})")
-    plt.savefig(f"Etude de v à l'équilibre, sans perturbation pour N = {N}.pdf")
+    ax3_1.set_title(f"Evolution de v au fil du temps \n lors de l'oscillation de l'étoile à neutron (sans perturbation, N = {nb_iteration})")
+    plt.savefig(f"Etude de v à l'équilibre, sans perturbation pour N = {nb_iteration}.pdf")
     
 
     #===================
@@ -944,17 +885,27 @@ if __name__ == "__main__" :
     fig = plt.figure(dpi=100, figsize=(11,5))
 
     ax4 = fig.add_subplot()
-    ax4.plot(t_evolution, R_moyenne, '-', color = 'cyan', label = "$R(t)$")
+    ax4.plot(t_evolution, R_moyenne[: -(len(R_evolution) - len(t_evolution))], '-', color = 'cyan', label = "$R(t)$")
     ax4.set_xlabel("temps $t$ en $s$")
     ax4.set_ylabel("$R$ en $m$")
     ax4.legend(loc='best')
     ax4.grid(True)
-    ax4.set_title(f"Evolution de R au fil du temps \n lors de l'oscillation de l'étoile à neutron (N={N})")
-    plt.savefig(f"Etude de R à l'équilibre, sans perturbation pour N = {N}.pdf")
+    ax4.set_title(f"Evolution de R au fil du temps \n lors de l'oscillation de l'étoile à neutron (sans perturbation, N={nb_iteration})")
+    plt.savefig(f"Etude de R à l'équilibre, sans perturbation pour N = {nb_iteration}.pdf")
     
     
     
     plt.tight_layout()
     plt.show()
     
-    
+
+    #========================================
+    # Questions possibles
+    #========================================
+
+    # si je change h (pour correspondre à la réalité) dois-je aussi changer dt ? 
+    # le changement de h en temps réel, rend instable toute la simulation... pourquoi ?
+    # est-ce legit de poser rho_eq = 1
+    # problème d'utilisation de la matrice D en utilisant le passage en coef et compagnie 
+    # Problématique du nombre de variable t_evo et rho_evo 
+    # Problématique quand N grand (temps bcp trop long donc essayage avec numba)
