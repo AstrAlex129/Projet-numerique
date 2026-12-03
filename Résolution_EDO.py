@@ -10,6 +10,7 @@ Created on Tue Sep 29 15:51:06 2026
 import numpy as np 
 import matplotlib.pyplot as plt
 from timeit import default_timer as timer
+import pandas as pd
 
 
 #=========================================
@@ -209,7 +210,7 @@ def F_spatiotemp_continuite_spec(rho, v, R, xi, t,D):
     Args : 
         rho (list) : Densité de l'étoile à neutron.
         v (list) : Vitesse d'oscillation (ou du déplacement interne).
-        R (list) : Rayon évolutif physique de l'étoile à neutron.
+        R (float) : Rayon évolutif physique de l'étoile à neutron.
         xi (list) : [Définition] représente r/R(t).
         t (list) : Temps d'étude.
         D (list[list]) : Matrice de dérivation
@@ -224,11 +225,8 @@ def F_spatiotemp_continuite_spec(rho, v, R, xi, t,D):
 
     dRdt = F_geometrique_spec(v)
 
-    ## Version v , xi ##
-    # essayer d'abord en conservant le slicing puis ensuite les enlever | attention trouver une solution pour dR/dt
-    # teste xi*rho version spectrale
     # Obtention des termes tel que L = F + S 
-    S = (xi*rho)*(dRdt) - (2*v0*v)/(R)*cheb_spectral_division_by_x(rho) - (rho*v0)/R *icheb_transform(D@cheb_transform(v)) # espace physique var*xi ; repasser en coeff et cie pour l'utilisation de D
+    S = (xi*rho)*(dRdt) - (2*v0*v)/(R)*cheb_spectral_division_by_x(rho) - (rho*v0)/R *icheb_transform(D@cheb_transform(v))
     F = -(v*v0)/(R) * icheb_transform(D@cheb_transform(rho))
     
     L = F + S
@@ -243,7 +241,7 @@ def F_spatiotemp_euler_spec(rho, v, R, xi, t, D):
     Args : 
         rho (list) : Densité de l'étoile à neutron.
         v (list) : Vitesse d'oscillation (ou du déplacement interne).
-        R (list) : Rayon évolutif physique de l'étoile à neutron.
+        R (float) : Rayon évolutif physique de l'étoile à neutron.
         xi (list) : [Définition] représente r/R(t).
         t (list) : Temps d'étude.
         D (list[list]) : Matrice de dérivation 
@@ -257,11 +255,9 @@ def F_spatiotemp_euler_spec(rho, v, R, xi, t, D):
     L = np.zeros(len(v))    # terme finale souhaité - initialisation
 
     dRdt = F_geometrique_spec(v)
-
-    ### Version v, xi ###
     
-    T_press = -(gamma)/(v0*R)* icheb_transform(D@cheb_transform(rho)) * K**2 *(rho*rho0)**(gamma-2)
-    T_grav = - 1/(v0*R)*icheb_transform(D@cheb_transform(U0_eq))
+    T_press = -(gamma)/(v0*R)* icheb_transform(D@cheb_transform(rho)) * K_num *(rho*rho0)**(gamma-2)
+    T_grav = - 1/(v0*R)*icheb_transform(D@cheb_transform(U0_eq_num))
 
     # Obtention des termes tel que L = F + S 
     S = T_press + T_grav + xi*v * (dRdt) 
@@ -276,17 +272,13 @@ def F_geometrique_spec(v) : # correspond à la dernière valeur de v tel que v v
     Implémente la fonction géométrique nécessaire pour l'obtention de R(t).
 
     Args :
-        w (list) : [A définir] v/(xi*R) 
-        xi (list) : idem
-        R (list) : Rayon évolutif de l'étoile à neutron
+        v (list) : vitesse d'oscillation
 
     Returns :
-        list : (L) - dR/dt
+        float : (L) - dR/dt
     """
-    # L = np.zeros(N)
-    ## Version v ##
 
-    L = np.ones(N)*v[-1] # enlever liste
+    L = np.ones(N)*v[-1] 
 
     return L
 
@@ -464,8 +456,7 @@ def RK4_spatiotemp_boucle(f, Y_init, h): # pour une grandeur
 # Adam-Bashforth ordre 3
 #=========================================   
   
-# @njit(cache=True, fastmath=True)
-def AB3_spatiotemp_base(f, Y_init , h,N): # Pour une grandeur 
+def AB3_spatiotemp_base(f, Y_init , h): # Pour une grandeur 
     """
     Evolution de chaque grandeur et obtention des valeurs souhaitées selon la fonction ou grandeur de référence (pour obtenir sa propre évolution)
 
@@ -505,15 +496,15 @@ def AB3_spatiotemp_base(f, Y_init , h,N): # Pour une grandeur
     n = 0
 
 
-    res = [Y0,Y1,Y2]
+    res = [Y0,Y1,Y2] # evolution de la taille de la liste
     
     # Récupération des valeurs | Problématique sur l'utilisation du temps (ou pas)
 
     print(f'--- Début de la simulation ---')
 
-    while t< 12e-3  : # choisir un N et un tmax =12ms pour un contrôle des deux valeurs indépendemment à convertir en unité de code via la variable initile choisie 
+    while t < t_phys_max  : # choisir un N et un tmax =12ms pour un contrôle des deux valeurs indépendemment à convertir en unité de code via la variable initile choisie 
 
-        if n%100 == 0 :
+        if n%1000 == 0 :
             print(f"Temps de simulation virtuelle t = {t} s et nombre d'itération à {n}")
 
         Y_next_rho = Y[0] + h*(23*F2_rho - 16*F1_rho + 5*F0_rho)/12
@@ -537,6 +528,8 @@ def AB3_spatiotemp_base(f, Y_init , h,N): # Pour une grandeur
         # F1_rho, F1_v = F2_rho, F2_v 
         # F2_rho, F2_v = f[0](t_next, Y_next), f[1](t_next, Y_next)
         Y, t = Y_next, t_next
+
+    print(f"Temps de simulation virtuelle final t = {t} s et nombre d'itération finale à {n}")
     
     return res, t   
 
@@ -610,54 +603,91 @@ if __name__ == "__main__" :
     # c'est pourquoi on 'remplace' ces valeurs par 1 puisque grandeur barre = grandeur/grandeur_0
     # Dans tous les cas, les valeurs _0 seront simplifiées
     ## ========
-        
-    # Grandeurs
+
+    ### Différenciation entre valeur physique et valeur numérique utilisé pour le programme (utilisation en unité de code) ###
+
+    ## Grandeurs independantes ## 
     c = 3e8                         # m.s-1         - vitesse de la lumière
     gamma = 2                       # 1             - [facteur à définir]
-    K = 4.25e-3                     # m5.kg^-1.s^-2 - [facteur à défini] # convertir en unité de code
-    G = 6.67e-11                    # m3.kg^-1.s^-2 - constante de gravitation # convertir en unité de code
     Ms = 1.98e30                    # kg            - masse du soleil 
     M_ns_moy = 1.4*Ms               # kg            - masse moyenne de l'étoile à neutron suposée constante
     
-    # Variables unité de code à changer avec numérique et physique 
-    v0 = 1                      # m.s^-1        - vitesse initiale de l'oscillation
-    rho0 = 1 # 1.66e17              # kg.m^-3       - densité initiale de l'étoile à neutron 
-    # U0 = v0**2                    # m2^s-1        - Potentiel initial 
-    R0 = 1                   # m             - rayon initial de l'étoile à neutron 
-    t0 = 33e-6                     # s             - temps initial d'étude
-    xi0 = 1/R0                      # à vérifier (m^-1) # initialiser correctement
+    ### Valeur des grandeurs d'études ###
 
-    N = 33 # itération max
-    # xi = np.cos(np.linspace(-1,1,N)*N/np.pi) # 1 # Correspond au xi 
+    ## rho ##
+    # rho_phys =            # c'est la valeur que l'on veut étudier l'évolution   
+    rho0_ref = 1.66e17      # kg.m^-3 densité du neutron paramètre de référence ? 
+    rho0 = 1                # Dans les équations 
+    # rho_num = rho_phys/rho0_ref # c'est la variable dans les équations, que l'on 'change' pour la variable d'étude. C'est pourquoi on 'enlève' les var0 (ou plutôt on les mets à 1)
+
+    ## v ##
+    # v_phys =              # c'est la valeur que l'on veut étudier l'évolution 
+    v0_ref = c              # m.s-1, vitesse de la lumière dans le vide 
+    v0 = 1                  # Dans les équations
+    # v_num = v_phys/v0_ref
+
+    ## R ##
+    # R_phys =              # c'est la valeur que l'on veut étudier l'évolution 
+    R0_ref = 10e3           # m, rayon de l'étoile à neutron
+    R0 = 1                  # dans les équations 
+    # R_num = R_phys/R0_ref 
+
+    ## U ##
+    # [Plus tard]
+
+    ## t ##
+    t_phys_max = 12e-3      # temps max d'étude en s 
+    t0_ref = 33e-6          # R0_ref/v0_ref  
+    t0 = 1
+    t_num = t_phys_max/t0_ref
+
+    ## Paramètre élémentaires ##
+    dxi = 1e-6      # Pas de [grandeur]
+    dt = 1e-6       # Pas de temps # penser à l'erreur |(m(t)-m(0))/m(0)|
+    # Attention à la condition CFL c*(dt/dx) > cst 
+
+    ### Grandeur numérique ###
+    K_phys = 4.25e-3                     # m5.kg^-1.s^-2 - [facteur à défini] # convertir en unité de code
+    K_num = K_phys / (v0_ref**2/rho0_ref) # unité de code, variable à utiliser dans les équations
+
+    G_phys = 6.67e-11                    # m3.kg^-1.s^-2 - constante de gravitation # convertir en unité de code
+    G_num = G_phys / (1/(rho0_ref*t0_ref**2)) # unité de code, variable à utiliser dans les équation
+    
+    rho_c_phys = 1.9891e18  # kg/m-3 - densité de l'étoile à neutron à l'équilibre                     
+    rho_c_num = rho_c_phys/rho0_ref # conversion en unité de code, variable à utiliser dans le code 
+
+    ## Itération ## 
+    N = 33 # itération max 
+    n_occ = int(t_phys_max/dt) # taille de la matrice finale # utiliser le reshape, mais avant recomprendre comme les données passe de 0 à une valeur au cours de la simulation
+    
+    ## xi ##
     xi = np.cos(np.pi*np.arange(N)/(N-1))
         
-    # Paramètres élémentaires    
-    dxi = 1e-6    # Pas de [Paramètre]
-    dt = 1e-6     # Pas de temps # unité de code à varier (penser à "l'erreur")
-    # condition CFL c*(dt/dx) > cst 
-
     # Grandeur numérique remplacement
-    tau = 1 # 1
-    sigma = np.linspace(0,1,N) # non utilisé, conservation de xi puisque xi = sqrt(sigma)
-    r = xi*R0
+    r = xi*R0_ref # R0 tester sa signification lors des runs
+    r0_num = np.sqrt((np.pi*K_num)/(2*G_num)) # m - rayon numérique initiale   r0 ou Req 
+
+    ### Valeur à l'équilibre ### 
+    rho_eq_num = rho_c_num*np.sinc(np.pi*(r/r0_num))
+    U0_eq_num = -2*K_num*rho_c_num*(1+np.sinc(np.pi*(r/r0_num)))
+
+    ### Valeur initiale ###
+    v_init = 0 # m.s-1
+    rho_init = rho_eq_num
+    R_init = 12e3 # m 
 
     ## différencier variable physique (rho0 = 1e17) et variable numérique (rho0 = 1)
-
-    # Variables à l'équilibre
-    rho_c = 1 # 1.9891e18  à convertir en unité de code   # kg/m-3 - densité de l'étoile à neutron à l'équilibre                     
-    r0 = np.sqrt((np.pi*K)/(2*G))                           # m - rayon numérique initiale   r0 ou Req 
-    rho0_eq = rho_c*np.sinc(np.pi*(r/r0))
-    U0_eq = -2*K*rho_c*(1+np.sinc(np.pi*(r/r0)))
 
     # Variables d'algorithme 
     h = dt # s durée donc cohérence avec l'oscillation des étoiles minutes, heures... ? 
 
     ## Initialisation des tableaux initiales
-    rho0_list = rho0_eq
-    v0_list = np.ones(N)*(r/r0)*1e-4 # avec de perturbation 
-    R0_list = R0*np.ones(N) # pas de liste 
+    rho_init_list = rho_init
+    v_init_list = np.ones(N)*(r/r0_num)*1e-4
+    perturbation = "avec"
+    R_init_list = R_init*np.ones(N) # float 
 
-    Y = np.array([rho0_list,v0_list,R0_list])
+    Y = np.array([rho_init_list,v_init_list,R_init_list])
     f = [F_global_continuite, F_global_euler, F_global_geometrique]
 
     # création des varaiblels dans un fichier, avec zeros ou ligne par liogne 
@@ -670,7 +700,7 @@ if __name__ == "__main__" :
     ## Obtention des valeurs recherchées
 
     start = timer()
-    res_grandeur,t = AB3_spatiotemp_base(f,Y,h,N)
+    res_grandeur,t = AB3_spatiotemp_base(f,Y,h)
     end = timer()
 
     print(f'La simulation a durée, en temps réel, {end-start} s')
@@ -679,12 +709,26 @@ if __name__ == "__main__" :
     v_evolution = [Yg[1] for Yg in res_grandeur] 
     R_evolution = [Yg[2] for Yg in res_grandeur] 
 
-    # print(np.max(np.abs(F_spatiotemp_continuite(rho0_list, w0_list, R0_list, xi, 0))))
-    # print(np.max(np.abs(F_spatiotemp_euler(rho0_list, w0_list, R0_list, xi, 0))))
-
     nb_iteration = len(rho_evolution[0])
     t_evolution = np.linspace(0,t,nb_iteration)
 
+    #========================================
+    # Conservation des données (cf. Archives)
+    #========================================
+
+    bilan = []
+
+    liste_bilan = {
+                    "densité de l'étoile en kg.m-3": rho_evolution,
+                    "vitesse d'oscillation en m.s-1" : v_evolution,
+                    "Rayon de l'étoile en m": R_evolution,
+                    "temps d'équation en s" : t_evolution
+                }
+                
+    bilan.append(liste_bilan)
+                
+    databilan = pd.DataFrame(bilan)
+    databilan.to_csv(f"Récupération des données d'études {perturbation} perturbation", sep=";", index=True)
     
     #========================================
     # Test Résolution Problème
@@ -857,9 +901,4 @@ if __name__ == "__main__" :
     # Questions possibles
     #========================================
 
-    # si je change h (pour correspondre à la réalité) dois-je aussi changer dt ? 
-    # le changement de h en temps réel, rend instable toute la simulation... pourquoi ?
-    # est-ce legit de poser rho_eq = 1
-    # problème d'utilisation de la matrice D en utilisant le passage en coef et compagnie 
-    # Problématique du nombre de variable t_evo et rho_evo 
-    # Problématique quand N grand (temps bcp trop long donc essayage avec numba)
+    
