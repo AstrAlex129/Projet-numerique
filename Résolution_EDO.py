@@ -9,7 +9,6 @@ Created on Tue Sep 29 15:51:06 2026
 # Bibliothèque
 import numpy as np 
 import matplotlib.pyplot as plt
-from numba import njit
 from timeit import default_timer as timer
 
 
@@ -27,39 +26,6 @@ from timeit import default_timer as timer
 #=========================================
 # Construction des fonctions de Tchebychev
 #=========================================
-
-'''
-def cheb_mat(N): # vérifier la fonction avec une fonction connue avant de lancer le programme
-    """ 
-    Détermination de la matrice de Tchebychev afin de pouvoir étudier les fonctions spectrales
-    
-    Args : 
-        N(int) : Nombre d'itération
-        
-    Returns :
-        list[list] : (D) - D est la matrice de Tchebychev pour les dérivées spatiales
-    """  
-    # Initialisation de la matrice  
-    D = np.zeros((N,N))
-
-    # Création de la matrice
-    ligne, colonne = D.shape
-    c = np.ones(N)
-    c[0] , c[-1] = 2, 2
-    x = np.cos(np.pi*np.arange(N)/(N-1)) # vérification correspondance avec le xi car pas la même formule
-
-    for i in range (ligne): # optimiser avec le slicing (plus tard)
-        for j in range (colonne):
-            if i != j :
-                D[i,j] = (c[i]/c[j])*((-1)**(i+j)/(x[i]-x[j]))
-            elif i == j and 1 <= i <= N-2:
-                D[i,j] = - x[i]/(2*(1-x[i]**2))
-            elif i==j and i==0 :
-                D[i,j] = (2*N**2+1)/6
-            else :
-                D[i,j] = -(2*N**2+1)/6
-    return D
-'''
 
 def cheb_diff_matrix(N):
     """Generate the Chebyshev Differentiation Matrix D_N on [-1, 1] (CGL points)."""
@@ -235,7 +201,6 @@ def cheb_spectral_division_by_x(fx):
 # Fonctions initiales
 #=========================================
 
-@njit(cache=True, fastmath=True)
 def F_spatiotemp_continuite_spec(rho, v, R, xi, t,D): 
     """ 
     Implémente la fonction totale de l'équation de continuité suite à la transition physique -> numérique.
@@ -263,20 +228,13 @@ def F_spatiotemp_continuite_spec(rho, v, R, xi, t,D):
     # essayer d'abord en conservant le slicing puis ensuite les enlever | attention trouver une solution pour dR/dt
     # teste xi*rho version spectrale
     # Obtention des termes tel que L = F + S 
-    S = (icheb_transform(xi*cheb_transform(rho)))*(dRdt) - (2*v0*v)/(R)*cheb_spectral_division_by_x(rho) - (rho*v0)/R *D@v
-    F = -(v*v0)/(R) * D@rho
+    S = (xi*rho)*(dRdt) - (2*v0*v)/(R)*cheb_spectral_division_by_x(rho) - (rho*v0)/R *icheb_transform(D@cheb_transform(v)) # espace physique var*xi ; repasser en coeff et cie pour l'utilisation de D
+    F = -(v*v0)/(R) * icheb_transform(D@cheb_transform(rho))
     
     L = F + S
 
-    ## Version w , xi ## v0 = w0*r0 ? 
-    # S[1:-1] = -2*(rho[1:-1]*w[1:-1]*w0*R0)/xi[1:-1] + rho[1:-1]*(-w0*R0*(((w[2:]-w[:-2])/(2*dxi))*xi[1:-1]+w[1:-1])+xi[1:-1]*((R[2:]-R[:-2])/(2*dt)))
-    # F[1:-1] = -w[1:-1]*w0*R0*xi[1:-1]*((rho[2:]-rho[:-2])/(2*dxi))
-    
-    # L[1:-1] = F[1:-1] + S[1:-1]
-
     return L
 
-@njit(cache=True, fastmath=True)
 def F_spatiotemp_euler_spec(rho, v, R, xi, t, D): 
     """ 
     Implémente la fonction totale de l'équation d'Euler suite à la transition physique -> numérique.
@@ -302,20 +260,15 @@ def F_spatiotemp_euler_spec(rho, v, R, xi, t, D):
 
     ### Version v, xi ###
     
-    T_press = -(gamma)/(v0*R)* D@rho * K**2 *(rho*rho0)**(gamma-2)
-    T_grav = - 1/(v0*R)*D@U0_eq
+    T_press = -(gamma)/(v0*R)* icheb_transform(D@cheb_transform(rho)) * K**2 *(rho*rho0)**(gamma-2)
+    T_grav = - 1/(v0*R)*icheb_transform(D@cheb_transform(U0_eq))
 
     # Obtention des termes tel que L = F + S 
-    S = T_press + T_grav + (icheb_transform(xi*cheb_transform(v))) * (dRdt) 
-    F = -(v0*v)/(R)*D@v
+    S = T_press + T_grav + xi*v * (dRdt) 
+    F = -(v0*v)/(R)*icheb_transform(D@cheb_transform(v))
     
     L = F + S
 
-    ### Version w, xi ###
-    # S[1:-1] = -gamma/(xi[1:-1]*R[1:-1]**2*R0*w0)*K**2*(rho[1:-1]*rho0)**(gamma-2)*((rho[2:]-rho[:-2])/(2*dxi))-w[1:-1]**2*R0*w0 - 1/(xi[1:-1]*w0*R0*R[1:-1]**2)*((U0_eq[2:]-U0_eq[:-2])/(2*dxi)) + w[1:-1]*(xi[1:-1]-1/R[1:-1])*((R[2:]-R[:-2])/(2*dt))
-    # F[1:-1] = -w[1:-1]*R0*w0*xi[1:-1]*((w[2:]-w[:-2])/(2*dxi))
-
-    # L[1:-1] = F[1:-1] + S[1:-1]
     return L
 
 def F_geometrique_spec(v) : # correspond à la dernière valeur de v tel que v va être un float (revoir)
@@ -333,11 +286,8 @@ def F_geometrique_spec(v) : # correspond à la dernière valeur de v tel que v v
     # L = np.zeros(N)
     ## Version v ##
 
-    L = np.ones(N)*v[-1]
+    L = np.ones(N)*v[-1] # enlever liste
 
-
-    ## Version w ##
-    # L[1:-1] = w[1:-1]*w0*xi[1:-1]*R[1:-1]*t0
     return L
 
 def F_spatiotemp_poisson_spec(rho, R, U, D): # Faire plus tard. Pour l'instant U = U_eq
@@ -514,7 +464,7 @@ def RK4_spatiotemp_boucle(f, Y_init, h): # pour une grandeur
 # Adam-Bashforth ordre 3
 #=========================================   
   
-@njit(cache=True, fastmath=True)
+# @njit(cache=True, fastmath=True)
 def AB3_spatiotemp_base(f, Y_init , h,N): # Pour une grandeur 
     """
     Evolution de chaque grandeur et obtention des valeurs souhaitées selon la fonction ou grandeur de référence (pour obtenir sa propre évolution)
@@ -561,9 +511,9 @@ def AB3_spatiotemp_base(f, Y_init , h,N): # Pour une grandeur
 
     print(f'--- Début de la simulation ---')
 
-    while n <= N and t< 24*3600  : 
+    while t< 12e-3  : # choisir un N et un tmax =12ms pour un contrôle des deux valeurs indépendemment à convertir en unité de code via la variable initile choisie 
 
-        if n%500 == 0 :
+        if n%100 == 0 :
             print(f"Temps de simulation virtuelle t = {t} s et nombre d'itération à {n}")
 
         Y_next_rho = Y[0] + h*(23*F2_rho - 16*F1_rho + 5*F0_rho)/12
@@ -664,49 +614,53 @@ if __name__ == "__main__" :
     # Grandeurs
     c = 3e8                         # m.s-1         - vitesse de la lumière
     gamma = 2                       # 1             - [facteur à définir]
-    K = 4.25e-3                     # m5.kg^-1.s^-2 - [facteur à défini]
-    G = 6.67e-11                    # m3.kg^-1.s^-2 - constante de gravitation
+    K = 4.25e-3                     # m5.kg^-1.s^-2 - [facteur à défini] # convertir en unité de code
+    G = 6.67e-11                    # m3.kg^-1.s^-2 - constante de gravitation # convertir en unité de code
     Ms = 1.98e30                    # kg            - masse du soleil 
     M_ns_moy = 1.4*Ms               # kg            - masse moyenne de l'étoile à neutron suposée constante
     
-    # Variables initiales
+    # Variables unité de code à changer avec numérique et physique 
     v0 = 1                      # m.s^-1        - vitesse initiale de l'oscillation
     rho0 = 1 # 1.66e17              # kg.m^-3       - densité initiale de l'étoile à neutron 
     # U0 = v0**2                    # m2^s-1        - Potentiel initial 
     R0 = 1                   # m             - rayon initial de l'étoile à neutron 
-    t0 = 0                      # s             - temps initial d'étude
+    t0 = 33e-6                     # s             - temps initial d'étude
     xi0 = 1/R0                      # à vérifier (m^-1) # initialiser correctement
 
-    N = 1000 # itération max
+    N = 33 # itération max
     # xi = np.cos(np.linspace(-1,1,N)*N/np.pi) # 1 # Correspond au xi 
     xi = np.cos(np.pi*np.arange(N)/(N-1))
         
     # Paramètres élémentaires    
     dxi = 1e-6    # Pas de [Paramètre]
-    dt = 1e-6     # Pas de temps
+    dt = 1e-6     # Pas de temps # unité de code à varier (penser à "l'erreur")
+    # condition CFL c*(dt/dx) > cst 
 
     # Grandeur numérique remplacement
     tau = 1 # 1
     sigma = np.linspace(0,1,N) # non utilisé, conservation de xi puisque xi = sqrt(sigma)
     r = xi*R0
 
+    ## différencier variable physique (rho0 = 1e17) et variable numérique (rho0 = 1)
+
     # Variables à l'équilibre
-    rho_c = 1 # 1.9891e18                                       # kg/m-3 - densité de l'étoile à neutron à l'équilibre                     
-    r0 = np.sqrt((np.pi*K)/(2*G))                           # m - rayon numérique initiale    
+    rho_c = 1 # 1.9891e18  à convertir en unité de code   # kg/m-3 - densité de l'étoile à neutron à l'équilibre                     
+    r0 = np.sqrt((np.pi*K)/(2*G))                           # m - rayon numérique initiale   r0 ou Req 
     rho0_eq = rho_c*np.sinc(np.pi*(r/r0))
     U0_eq = -2*K*rho_c*(1+np.sinc(np.pi*(r/r0)))
-    w0 = v0/r0 
 
     # Variables d'algorithme 
-    h = dt*tau # s durée donc cohérence avec l'oscillation des étoiles minutes, heures... ? 
+    h = dt # s durée donc cohérence avec l'oscillation des étoiles minutes, heures... ? 
 
     ## Initialisation des tableaux initiales
     rho0_list = rho0_eq
-    v0_list = np.zeros(N) # pas de perturbation 
-    R0_list = R0*np.ones(N)
+    v0_list = np.ones(N)*(r/r0)*1e-4 # avec de perturbation 
+    R0_list = R0*np.ones(N) # pas de liste 
 
     Y = np.array([rho0_list,v0_list,R0_list])
     f = [F_global_continuite, F_global_euler, F_global_geometrique]
+
+    # création des varaiblels dans un fichier, avec zeros ou ligne par liogne 
 
     ### Mise en place de l'étude ###
 
@@ -847,9 +801,9 @@ if __name__ == "__main__" :
     ax2_1.set_ylabel(r"$\rho$ en $kg.m^{-3}$")
     ax2_1.legend(loc='best')
     ax2_1.grid(True)
-    ax2_1.set_title(f"Evolution de rho au fil du temps \n lors de l'oscillation de l'étoile à neutron (sans perturbation, N = {nb_iteration})")
+    ax2_1.set_title(f"Evolution de rho au fil du temps \n lors de l'oscillation de l'étoile à neutron (avec perturbation, N = {nb_iteration})")
     
-    plt.savefig(f"Etude de rho à l'équilibre, sans perturbation pour N = {nb_iteration}.pdf")
+    plt.savefig(f"Etude de rho à l'équilibre, avec perturbation pour N = {nb_iteration}.pdf")
 
     
     #===================
@@ -872,8 +826,8 @@ if __name__ == "__main__" :
     ax3_1.set_ylabel("$v$ en $m.s^{-1}$")
     ax3_1.legend(loc='best')
     ax3_1.grid(True)
-    ax3_1.set_title(f"Evolution de v au fil du temps \n lors de l'oscillation de l'étoile à neutron (sans perturbation, N = {nb_iteration})")
-    plt.savefig(f"Etude de v à l'équilibre, sans perturbation pour N = {nb_iteration}.pdf")
+    ax3_1.set_title(f"Evolution de v au fil du temps \n lors de l'oscillation de l'étoile à neutron (avec perturbation, N = {nb_iteration})")
+    plt.savefig(f"Etude de v à l'équilibre, avec perturbation pour N = {nb_iteration}.pdf")
     
 
     #===================
@@ -890,8 +844,8 @@ if __name__ == "__main__" :
     ax4.set_ylabel("$R$ en $m$")
     ax4.legend(loc='best')
     ax4.grid(True)
-    ax4.set_title(f"Evolution de R au fil du temps \n lors de l'oscillation de l'étoile à neutron (sans perturbation, N={nb_iteration})")
-    plt.savefig(f"Etude de R à l'équilibre, sans perturbation pour N = {nb_iteration}.pdf")
+    ax4.set_title(f"Evolution de R au fil du temps \n lors de l'oscillation de l'étoile à neutron (avec perturbation, N={nb_iteration})")
+    plt.savefig(f"Etude de R à l'équilibre, avec perturbation pour N = {nb_iteration}.pdf")
     
     
     
