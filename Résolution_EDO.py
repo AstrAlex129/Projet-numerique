@@ -11,6 +11,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from timeit import default_timer as timer
 import pandas as pd
+from matplotlib.animation import FuncAnimation
 
 
 #=========================================
@@ -278,7 +279,7 @@ def F_geometrique_spec(v) : # correspond à la dernière valeur de v tel que v v
         float : (L) - dR/dt
     """
 
-    L = np.ones(N)*v[-1] 
+    L = v[-1] 
 
     return L
 
@@ -446,7 +447,7 @@ def RK4_spatiotemp_boucle(f, Y_init, h): # pour une grandeur
     
     for _ in range(3):
         # Y_approx_l.append([Y[0].copy(),Y[1].copy()])
-        Y_approx_l.append([Y[0].copy(),Y[1].copy(),Y[2].copy()]) # ajouter chaque composante de variable individuellement mais pour "un seul" élément
+        Y_approx_l.append([Y[0].copy(),Y[1].copy(),Y[2]]) # ajouter chaque composante de variable individuellement mais pour "un seul" élément
         Y_next,t = RK4_spatiotemp_base(f,Y,t,h)
         Y = Y_next
     
@@ -495,6 +496,9 @@ def AB3_spatiotemp_base(f, Y_init , h): # Pour une grandeur
     t = 2*h
     n = 0
 
+    print(np.max(np.abs(F0_v)))
+    print(np.max(np.abs(F1_v)))
+    print(np.max(np.abs(F2_v)))
 
     res = [Y0,Y1,Y2] # evolution de la taille de la liste
     
@@ -504,7 +508,7 @@ def AB3_spatiotemp_base(f, Y_init , h): # Pour une grandeur
 
     while t < t_phys_max  : # choisir un N et un tmax =12ms pour un contrôle des deux valeurs indépendemment à convertir en unité de code via la variable initile choisie 
 
-        if n%1000 == 0 :
+        if n%100000 == 0 :
             print(f"Temps de simulation virtuelle t = {t} s et nombre d'itération à {n}")
 
         Y_next_rho = Y[0] + h*(23*F2_rho - 16*F1_rho + 5*F0_rho)/12
@@ -537,7 +541,7 @@ def AB3_spatiotemp_base(f, Y_init , h): # Pour une grandeur
 # Mise en place des sphères représentatives
 #=========================================
 
-def sphere_numerique(R_fixe,theta,phi):
+def sphere_numerique(R_fixe):
     """
     Représentation d'une sphère fixe numérique (sans le plot ou avec, à voir) via les grandeurs utilisées.
     Permet de mettre en évidence l'étude futur de l'oscillation.
@@ -562,10 +566,9 @@ def sphere_numerique(R_fixe,theta,phi):
 
     return (x_tab_fixe, y_tab_fixe, z_tab_fixe)
 
-def sphere_physique(R,theta,phi):
+def sphere_physique_osc(frame): # affichage de l'oscillation intégrée 
     """
-    Représentation d'une sphère oscillante physique (sans le plot ou avec, à voir) via les grandeurs utilisées.
-    Permet de mettre en évidence l'étude futur de l'oscillation en 'temps réel'.
+    Permet de représenter l'évolution de la sphère physique en temps réel avec oscillation
 
     Args :
         R (list) : Rayon de la sphère au cours de l'évolution. Représentation itérative.
@@ -573,19 +576,46 @@ def sphere_physique(R,theta,phi):
         phi (list) : idem mais [0,2pi].
 
     Returns :
-        list : () - permet de fournir les éléments nécessaire pour la création de la sphère (si pas de plot), ou de l'afficher directement.
+        plot : retourne directement l'oscillation animée
     """
-    # Variable d'affichage initialisation [à voir si c'est utile]
-    x_mat = np.zeros((N,N,N))
-    y_mat = np.zeros((N,N,N))
-    z_mat = np.zeros((N,N,N))
+    # Préparation Affichage
+    R_max = max(np.max(np.abs(x_fixe)),np.max(np.abs(y_fixe)),np.max(np.abs(z_fixe)))    
     
-    # print(len(x_mat))
-    # Variable d'affichage évolution 
-    for n in range (N):            
-        x_mat[n,:,:] = R[n]*np.sin(theta)*np.cos(phi)
-        y_mat[n,:,:] = R[n]*np.sin(theta)*np.sin(phi)
-        z_mat[n,:,:] = R[n]*np.cos(theta)
+    # Affichage des sphères fixe et mobile avec 'Réinitialisation' de l'affichage à chaque plot    
+    ax1.clear()
+
+    # Valeur occurence
+    R = R_evolution[frame]
+    R_affichage = (R_evolution[0]+ 1000*(R-R_evolution[0])) # afin d'amplifier l'affichage
+
+    x_osc = R_affichage*np.sin(theta)*np.cos(phi)
+    y_osc = R_affichage*np.sin(theta)*np.sin(phi)
+    z_osc = R_affichage*np.cos(theta)
+
+    # sphère fixe
+    ax1.plot_wireframe(x_fixe,y_fixe,z_fixe,color='green',alpha=0.1,label='sphère numérique - fixe')
+
+    # sphère oscillante
+    ax1.plot_wireframe(x_osc,y_osc,z_osc,color='orange',alpha=0.5,label="sphère physique - oscillante, affichage d'un facteur 100")
+    
+    # bornes fixes
+    ax1.set_xlim(-R_max*1.2, R_max*1.2)
+    ax1.set_ylim(-R_max*1.2, R_max*1.2)
+    ax1.set_zlim(-R_max*1.2, R_max*1.2)
+    
+    # même rapport d'aspect
+    ax1.set_box_aspect([1,1,1])
+    
+    ax1.set_title("Affichage des sphères numérique et physique de notre étoile à neutron")
+    
+    ax1.set_xlabel("X (m)")
+    ax1.set_ylabel("Y (m)")
+    ax1.set_zlabel("Z (m)")
+    
+    ax1.grid(True)
+    ax1.legend(loc='best')
+
+    return []
     
 
 #=========================================
@@ -636,14 +666,14 @@ if __name__ == "__main__" :
     # [Plus tard]
 
     ## t ##
-    t_phys_max = 12e-3      # temps max d'étude en s 
+    t_phys_max = 1      # temps max d'étude en s 
     t0_ref = 33e-6          # R0_ref/v0_ref  
     t0 = 1
     t_num = t_phys_max/t0_ref
 
     ## Paramètre élémentaires ##
     dxi = 1e-6      # Pas de [grandeur]
-    dt = 1e-6       # Pas de temps # penser à l'erreur |(m(t)-m(0))/m(0)|
+    dt = 1e-5      # Pas de temps # penser à l'erreur |(m(t)-m(0))/m(0)|
     # Attention à la condition CFL c*(dt/dx) > cst 
 
     ### Grandeur numérique ###
@@ -668,8 +698,8 @@ if __name__ == "__main__" :
     r0_num = np.sqrt((np.pi*K_num)/(2*G_num)) # m - rayon numérique initiale   r0 ou Req 
 
     ### Valeur à l'équilibre ### 
-    rho_eq_num = rho_c_num*np.sinc(np.pi*(r/r0_num))
-    U0_eq_num = -2*K_num*rho_c_num*(1+np.sinc(np.pi*(r/r0_num)))
+    rho_eq_num = rho_c_num*np.sinc(r/r0_num)
+    U0_eq_num = -2*K_num*rho_c_num*(1+np.sinc(r/r0_num))
 
     ### Valeur initiale ###
     v_init = 0 # m.s-1
@@ -685,9 +715,9 @@ if __name__ == "__main__" :
     rho_init_list = rho_init
     v_init_list = np.ones(N)*(r/r0_num)*1e-4
     perturbation = "avec"
-    R_init_list = R_init*np.ones(N) # float 
+    R_init_list = R_init # float 
 
-    Y = np.array([rho_init_list,v_init_list,R_init_list])
+    Y = [rho_init_list,v_init_list,R_init_list] # ne pas utiliser de np.array si tous les éléments ne sont pas du même type ni de la même taille
     f = [F_global_continuite, F_global_euler, F_global_geometrique]
 
     # création des varaiblels dans un fichier, avec zeros ou ligne par liogne 
@@ -709,13 +739,14 @@ if __name__ == "__main__" :
     v_evolution = [Yg[1] for Yg in res_grandeur] 
     R_evolution = [Yg[2] for Yg in res_grandeur] 
 
-    nb_iteration = len(rho_evolution[0])
+    nb_iteration = len(rho_evolution)
     t_evolution = np.linspace(0,t,nb_iteration)
 
     #========================================
     # Conservation des données (cf. Archives)
     #========================================
 
+    """
     bilan = []
 
     liste_bilan = {
@@ -729,107 +760,53 @@ if __name__ == "__main__" :
                 
     databilan = pd.DataFrame(bilan)
     databilan.to_csv(f"Récupération des données d'études {perturbation} perturbation", sep=";", index=True)
-    
+    """
+
+    np.savez_compressed(f"Récupération des données d'études {perturbation} perturbation.npz",
+             rho = np.array(rho_evolution),
+             v = np.array(v_evolution),
+             R = np.array(R_evolution),
+             t = np.array(t_evolution),
+             xi = np.array(xi)
+             )
+
     #========================================
     # Test Résolution Problème
     #========================================
-    '''
-    # Matrice de Tchebychev
-    f = np.sin(np.pi*xi)
-    fnum = icheb_transform(D@cheb_transform(f))
-    fexact = np.pi*np.cos(np.pi*xi)
-    print(f' les deux valeurs sont-elles égales : {np.max(abs(fnum-fexact))}')
+
+    # En attente de test   
     
-
-    # Fonction euler :
-    L_euler_init = F_spatiotemp_euler_spec(rho0_list, v0_list, R0_list, xi, 0, D)
-    L_cont_init = F_spatiotemp_continuite_spec(rho0_list, v0_list, R0_list, xi, 0, D)
-
-    print(f'L_cont = {np.max(abs(L_cont_init))}')
-    print(f'L_euler = {np.max(abs(L_euler_init))}')
-    print()
-    
-
-    f = np.sin(np.pi*xi)
-    Df_num = D @ f
-    Df_exact = np.pi*np.cos(np.pi*xi)
-    print("Erreur =", np.max(np.abs(Df_num-Df_exact)))
-    print("Erreur2 =",np.max(np.abs(Df_num + Df_exact)))
-    print(np.max(np.abs(D @ np.ones(N))))
-
-    row_sum = np.sum(D, axis=1)
-
-    print(np.max(np.abs(row_sum)))
-
-    plt.plot(row_sum)
-    plt.grid()
-    plt.show()
-    '''
     #========================================
     # Représentation grahique
     #========================================
     
-    '''
     # Variable repère sphérique
-    theta = np.arange(0,np.pi,N) # rad
-    phi = np.arange(0,2*np.pi,N) # rad
+    theta = np.linspace(0,np.pi,N) # rad
+    phi = np.linspace(0,2*np.pi,N) # rad
     phi, theta = np.meshgrid(phi, theta)
 
-    valeurs_sph_fixes = sphere_numerique(R0, theta, phi) # Coordonnées de la sphère fixe
-    valeurs_sph_oscillantes = sphere_physique(R_evolution, theta, phi) # Coordonnées de la sphère oscillante 
+    valeurs_sph_fixes = sphere_numerique(R0_ref) # Coordonnées de la sphère fixe
+    x_fixe, y_fixe, z_fixe = valeurs_sph_fixes[0], valeurs_sph_fixes[1], valeurs_sph_fixes[2]
+        
+    # Affichage
 
-    # x_fixe, y_fixe, z_fixe = valeurs_sph_fixes[0], valeurs_sph_fixes[1], valeurs_sph_fixes[2]
-    # x_osc, y_osc, z_osc = valeurs_sph_oscillantes[0], valeurs_sph_oscillantes[1], valeurs_sph_oscillantes[2]
-
-    ## Représentation graphique
-    
     fig = plt.figure(dpi=100, figsize=(7,8))
-
-    
-    R_max = max(np.max(np.abs(x_fixe)),np.max(np.abs(y_fixe)),np.max(np.abs(z_fixe)),np.max(np.abs(x_osc)),np.max(np.abs(y_osc)),np.max(np.abs(z_osc)))
-
-    # Affichage des sphères fixe et mobile
     ax1 = fig.add_subplot(111, projection='3d')
 
-    for n in range(len(x_osc)):
-
-        ax1.clear()
-
-        # sphère fixe
-        ax1.plot_wireframe(x_fixe,y_fixe,z_fixe,color='green',alpha=0.1,label='sphère numérique - fixe')
-
-        # sphère oscillante
-        ax1.plot_wireframe(x_osc[n],y_osc[n],z_osc[n],color='orange',alpha=0.5,label='sphère physique - oscillante')
-
-        # bornes fixes
-        ax1.set_xlim(-R_max, R_max)
-        ax1.set_ylim(-R_max, R_max)
-        ax1.set_zlim(-R_max, R_max)
-
-        # même rapport d'aspect
-        ax1.set_box_aspect([1,1,1])
-
-        ax1.set_title("Affichage des sphères numérique et physique de notre étoile à neutron")
-
-        ax1.set_xlabel("X (m)")
-        ax1.set_ylabel("Y (m)")
-        ax1.set_zlabel("Z (m)")
-
-        ax1.grid(True)
-
-        plt.pause(0.2)
+    oscillation = FuncAnimation(fig,sphere_physique_osc,frames=len(R_evolution),interval=20)
     
-    ax1.plot_wireframe(x_fixe,y_fixe,z_fixe,color='green',alpha=0.1,label='sphère numérique - fixe')
-    ax1.plot_wireframe(x_osc[-1],y_osc[-1],z_osc[-1],color='orange',alpha=0.5,label='sphère physique - oscillante')
-    '''
+    # ax1.plot_wireframe(x_fixe,y_fixe,z_fixe,color='green',alpha=0.1,label='sphère numérique - fixe')
+    # ax1.plot_wireframe(x_osc[-1],y_osc[-1],z_osc[-1],color='orange',alpha=0.5,label='sphère physique - oscillante')
+
+    plt.show()
     
-    # Affichage des différentes grandeurs calculées par rapport au temps
+    ### Affichage des différentes grandeurs calculées par rapport au temps ###
     
     #===================
     # Etude de rho
     #===================
 
-    rho_centre = [rho[nb_iteration//2] for rho in rho_evolution]
+    rho_centre = [rho[N//2] for rho in rho_evolution]
     rho_surface = [rho[-1] for rho in rho_evolution]
     rho_moyenne = [np.mean(rho) for rho in rho_evolution]
     # rho_mat = np.array(rho_evolution)
@@ -838,10 +815,10 @@ if __name__ == "__main__" :
     
     ax2_1 = fig.add_subplot()
     #ax2_1.plot(t_evolution, rho_evolution, '-', color = 'blue', label = "$rho (t)$")
-    ax2_1.plot(t_evolution,rho_centre[: -(len(rho_evolution) - len(t_evolution))],'-',color='red',label=r'$\rho(\xi=0,t)$')
-    ax2_1.plot(t_evolution,rho_surface[: -(len(rho_evolution) - len(t_evolution))],'-',color='blue',label=r'$\rho(\xi=1,t)$')
-    ax2_1.plot(t_evolution,rho_moyenne[: -(len(rho_evolution) - len(t_evolution))],'-',color='cyan',label=r'$\langle\rho\rangle(t)$')
-    ax2_1.set_xlabel("temps $t$ en $s$")
+    ax2_1.plot(t_evolution*1e3,rho_centre,'-',color='red',label=r'$\rho(\xi=0,t)$')
+    ax2_1.plot(t_evolution*1e3,rho_surface,'-',color='blue',label=r'$\rho(\xi=1,t)$')
+    ax2_1.plot(t_evolution*1e3,rho_moyenne,'-',color='cyan',label=r'$\langle\rho\rangle(t)$')
+    ax2_1.set_xlabel("temps $t$ en $ms$")
     ax2_1.set_ylabel(r"$\rho$ en $kg.m^{-3}$")
     ax2_1.legend(loc='best')
     ax2_1.grid(True)
@@ -854,7 +831,7 @@ if __name__ == "__main__" :
     # Etude de v
     #===================
 
-    v_centre = [v[nb_iteration//2] for v in v_evolution]
+    v_centre = [v[N//2] for v in v_evolution]
     v_surface = [v[-1] for v in v_evolution]
     v_moyenne = [np.mean(v) for v in v_evolution]
     # v_mat = np.array(v_evolution)
@@ -863,11 +840,11 @@ if __name__ == "__main__" :
         
     ax3_1 = fig.add_subplot()
     #ax3_1.plot(t_evolution, v_evolution, '-', color = 'blue', label = "$v (t)$")
-    ax3_1.plot(t_evolution,v_centre[: -(len(v_evolution) - len(t_evolution))],'-',color='red',label=r'$v(\xi=0,t)$')
-    ax3_1.plot(t_evolution,v_surface[: -(len(v_evolution) - len(t_evolution))],'-',color='blue',label=r'$v(\xi=1,t)$')
-    ax3_1.plot(t_evolution,v_moyenne[: -(len(v_evolution) - len(t_evolution))],'-',color='cyan',label=r'$\langle v\rangle(t)$')
-    ax3_1.set_xlabel("temps $t$ en $s$")
-    ax3_1.set_ylabel("$v$ en $m.s^{-1}$")
+    ax3_1.plot(t_evolution*1e3,np.array(v_centre)*1e-3,'-',color='red',label=r'$v(\xi=0,t)$')
+    ax3_1.plot(t_evolution*1e3,np.array(v_surface)*1e-3,'-',color='blue',label=r'$v(\xi=1,t)$')
+    ax3_1.plot(t_evolution*1e3,np.array(v_moyenne)*1e-3,'-',color='cyan',label=r'$\langle v\rangle(t)$')
+    ax3_1.set_xlabel("temps $t$ en $ms$")
+    ax3_1.set_ylabel("$v$ en $m.ms^{-1}$") # utile de la mettre en m.ms-1 ? 
     ax3_1.legend(loc='best')
     ax3_1.grid(True)
     ax3_1.set_title(f"Evolution de v au fil du temps \n lors de l'oscillation de l'étoile à neutron (avec perturbation, N = {nb_iteration})")
@@ -883,8 +860,8 @@ if __name__ == "__main__" :
     fig = plt.figure(dpi=100, figsize=(11,5))
 
     ax4 = fig.add_subplot()
-    ax4.plot(t_evolution, R_moyenne[: -(len(R_evolution) - len(t_evolution))], '-', color = 'cyan', label = "$R(t)$")
-    ax4.set_xlabel("temps $t$ en $s$")
+    ax4.plot(t_evolution*1e3, R_moyenne, '-', color = 'cyan', label = "$R(t)$")
+    ax4.set_xlabel("temps $t$ en $ms$")
     ax4.set_ylabel("$R$ en $m$")
     ax4.legend(loc='best')
     ax4.grid(True)
