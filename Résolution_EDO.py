@@ -69,24 +69,26 @@ def cheb_diff_matrix(N):
     return D
 
 
-def cheb_transform(f):
+def cheb_transform(f): # sans flip
     """
     Compute Chebyshev coefficients (a_k) from grid values (f) at CGL points.
     Uses the Discrete Cosine Transform type I (DCT-I).
     """
-    f_flipped = f[
-        ::-1
-    ]  # Modified: Reverses left-to-right array to the standard layout expected by DCT-I
+    # avec flip
+    f_flipped = f[::-1]  # Modified: Reverses left-to-right array to the standard layout expected by DCT-I
     N = f_flipped.size
+    # sans le flip
+    #N = f.size
     n = N - 1
     # DCT-I is proportional to the CGL transform
     a = np.fft.fft(np.concatenate([f_flipped, f_flipped[n - 1 : 0 : -1]]))[:N].real / n
+    #a = np.fft.fft(np.concatenate([f, f[n - 1 : 0 : -1]]))[:N].real / n
     a[0] /= 2.0
     a[n] /= 2.0
     return a
 
 
-def icheb_transform(a):
+def icheb_transform(a): # sans flip
     """
     Compute grid values (f) from Chebyshev coefficients (a_k).
     Uses the Inverse Discrete Cosine Transform type I (IDCT-I).
@@ -98,10 +100,8 @@ def icheb_transform(a):
     c[n] *= 2.0
     # IDCT-I is used for the inverse transform
     f = np.fft.ifft(np.concatenate([c, c[n - 1 : 0 : -1]])).real * n
-    return f[:N][
-        ::-1
-    ]  # Modified: Reverses output back to match the left-to-right grid layout
-
+    return f[:N][::-1]  # Modified: Reverses output back to match the left-to-right grid layout
+    #return f[:N]
 
 def cheb_spectral_division_by_x_cf(fx):
     N = fx.size
@@ -226,9 +226,15 @@ def F_spatiotemp_continuite_spec(rho, v, R, xi, t,D):
 
     dRdt = F_geometrique_spec(v)
 
+    ## Avec cheb
     # Obtention des termes tel que L = F + S 
-    S = (xi*rho)*(dRdt) - (2*v0*v)/(R)*cheb_spectral_division_by_x(rho) - (rho*v0)/R *icheb_transform(D@cheb_transform(v))
-    F = -(v*v0)/(R) * icheb_transform(D@cheb_transform(rho))
+    #S = (xi*rho)*(dRdt) - (2*v0*v)/(R)*cheb_spectral_division_by_x(rho) - (rho*v0)/R *icheb_transform(D@cheb_transform(v))
+    #F = -(v*v0)/(R) * icheb_transform(D@cheb_transform(rho))
+
+    ## Sans cheb
+    S = (xi*rho)*(dRdt) - (2*v0*v)/(R)*cheb_spectral_division_by_x(rho) - (rho*v0)/R *D@v
+    F = -(v*v0)/(R) * D@rho
+    
     
     L = F + S
 
@@ -256,13 +262,22 @@ def F_spatiotemp_euler_spec(rho, v, R, xi, t, D):
     L = np.zeros(len(v))    # terme finale souhaité - initialisation
 
     dRdt = F_geometrique_spec(v)
-    
-    T_press = -(gamma)/(v0*R)* icheb_transform(D@cheb_transform(rho)) * K_num *(rho*rho0)**(gamma-2)
-    T_grav = - 1/(v0*R)*icheb_transform(D@cheb_transform(U0_eq_num))
+
+    ## Avec cheb
+    #T_press = -(gamma)/(v0*R)* icheb_transform(D@cheb_transform(rho)) * K_num *(rho*rho0)**(gamma-2)
+    #T_grav = - 1/(v0*R)*icheb_transform(D@cheb_transform(U0_eq_num))
+
+    # Obtention des termes tel que L = F + S 
+    #S = T_press + T_grav + xi*v * (dRdt) 
+    #F = -(v0*v)/(R)*icheb_transform(D@cheb_transform(v))
+
+    ## Sans cheb
+    T_press = -(gamma)/(v0*R)* D@rho * K_num *(rho*rho0)**(gamma-2)
+    T_grav = - 1/(v0*R)*D@U0_eq_num
 
     # Obtention des termes tel que L = F + S 
     S = T_press + T_grav + xi*v * (dRdt) 
-    F = -(v0*v)/(R)*icheb_transform(D@cheb_transform(v))
+    F = -(v0*v)/(R)*D@v
     
     L = F + S
 
@@ -279,7 +294,7 @@ def F_geometrique_spec(v) : # correspond à la dernière valeur de v tel que v v
         float : (L) - dR/dt
     """
 
-    L = v[-1] 
+    L = v[-1] # v impaire, avec l'inversion des valeurs on a v[-1] en -xi, donc v[0] en xi 
 
     return L
 
@@ -446,7 +461,6 @@ def RK4_spatiotemp_boucle(f, Y_init, h): # pour une grandeur
     Y=Y_init.copy()
     
     for _ in range(3):
-        # Y_approx_l.append([Y[0].copy(),Y[1].copy()])
         Y_approx_l.append([Y[0].copy(),Y[1].copy(),Y[2]]) # ajouter chaque composante de variable individuellement mais pour "un seul" élément
         Y_next,t = RK4_spatiotemp_base(f,Y,t,h)
         Y = Y_next
@@ -506,7 +520,7 @@ def AB3_spatiotemp_base(f, Y_init , h): # Pour une grandeur
 
     print(f'--- Début de la simulation ---')
 
-    while t < t_phys_max  : # choisir un N et un tmax =12ms pour un contrôle des deux valeurs indépendemment à convertir en unité de code via la variable initile choisie 
+    while t < t_num  : # choisir un N et un tmax =12ms pour un contrôle des deux valeurs indépendemment à convertir en unité de code via la variable initile choisie 
 
         if n%100000 == 0 :
             print(f"Temps de simulation virtuelle t = {t} s et nombre d'itération à {n}")
@@ -518,8 +532,9 @@ def AB3_spatiotemp_base(f, Y_init , h): # Pour une grandeur
         Y_next = [Y_next_rho, Y_next_v, Y_next_R]
         # Y_next = [Y_next_rho, Y_next_v]
 
-        res.append([Y_next_rho.copy(), Y_next_v.copy(), Y_next_R.copy()])
-        # res.append([Y_next_rho.copy(), Y_next_v.copy()])
+        if n%1000 == 0 :
+            res.append([Y_next_rho.copy(), Y_next_v.copy(), Y_next_R.copy()])
+
         t_next = t + h
         n += 1
 
@@ -586,7 +601,7 @@ def sphere_physique_osc(frame): # affichage de l'oscillation intégrée
 
     # Valeur occurence
     R = R_evolution[frame]
-    R_affichage = (R_evolution[0]+ 1000*(R-R_evolution[0])) # afin d'amplifier l'affichage
+    R_affichage = (R_evolution[0]+ 1000*(R-R_evolution[0]))*R0_ref # afin d'amplifier l'affichage
 
     x_osc = R_affichage*np.sin(theta)*np.cos(phi)
     y_osc = R_affichage*np.sin(theta)*np.sin(phi)
@@ -596,7 +611,7 @@ def sphere_physique_osc(frame): # affichage de l'oscillation intégrée
     ax1.plot_wireframe(x_fixe,y_fixe,z_fixe,color='green',alpha=0.1,label='sphère numérique - fixe')
 
     # sphère oscillante
-    ax1.plot_wireframe(x_osc,y_osc,z_osc,color='orange',alpha=0.5,label="sphère physique - oscillante, affichage d'un facteur 100")
+    ax1.plot_wireframe(x_osc,y_osc,z_osc,color='orange',alpha=0.5,label="sphère physique - oscillante, affichage d'un facteur 1000")
     
     # bornes fixes
     ax1.set_xlim(-R_max*1.2, R_max*1.2)
@@ -666,14 +681,14 @@ if __name__ == "__main__" :
     # [Plus tard]
 
     ## t ##
-    t_phys_max = 1      # temps max d'étude en s 
+    t_phys_max = 12e-3      # temps max d'étude en s 
     t0_ref = 33e-6          # R0_ref/v0_ref  
     t0 = 1
     t_num = t_phys_max/t0_ref
 
     ## Paramètre élémentaires ##
     dxi = 1e-6      # Pas de [grandeur]
-    dt = 1e-5      # Pas de temps # penser à l'erreur |(m(t)-m(0))/m(0)|
+    dt = 1e-4      # Pas de temps # penser à l'erreur |(m(t)-m(0))/m(0)|
     # Attention à la condition CFL c*(dt/dx) > cst 
 
     ### Grandeur numérique ###
@@ -694,8 +709,8 @@ if __name__ == "__main__" :
     xi = np.cos(np.pi*np.arange(N)/(N-1))
         
     # Grandeur numérique remplacement
-    r = xi*R0_ref # R0 tester sa signification lors des runs
     r0_num = np.sqrt((np.pi*K_num)/(2*G_num)) # m - rayon numérique initiale   r0 ou Req 
+    r = xi*r0_num # R0 tester sa signification lors des runs
 
     ### Valeur à l'équilibre ### 
     rho_eq_num = rho_c_num*np.sinc(r/r0_num)
@@ -704,7 +719,7 @@ if __name__ == "__main__" :
     ### Valeur initiale ###
     v_init = 0 # m.s-1
     rho_init = rho_eq_num
-    R_init = 12e3 # m 
+    R_init = r0_num # m 
 
     ## différencier variable physique (rho0 = 1e17) et variable numérique (rho0 = 1)
 
@@ -715,6 +730,7 @@ if __name__ == "__main__" :
     rho_init_list = rho_init
     v_init_list = np.ones(N)*(r/r0_num)*1e-4
     perturbation = "avec"
+    cheb = "sans"
     R_init_list = R_init # float 
 
     Y = [rho_init_list,v_init_list,R_init_list] # ne pas utiliser de np.array si tous les éléments ne sont pas du même type ni de la même taille
@@ -735,12 +751,12 @@ if __name__ == "__main__" :
 
     print(f'La simulation a durée, en temps réel, {end-start} s')
 
-    rho_evolution = [Yg[0] for Yg in res_grandeur] 
-    v_evolution = [Yg[1] for Yg in res_grandeur] 
-    R_evolution = [Yg[2] for Yg in res_grandeur] 
+    rho_evolution = np.array([Yg[0] for Yg in res_grandeur]) 
+    v_evolution = np.array([Yg[1] for Yg in res_grandeur]) 
+    R_evolution = np.array([Yg[2] for Yg in res_grandeur]) 
 
     nb_iteration = len(rho_evolution)
-    t_evolution = np.linspace(0,t,nb_iteration)
+    t_evolution = np.linspace(0,t*t0_ref*1e3,nb_iteration) # s
 
     #========================================
     # Conservation des données (cf. Archives)
@@ -762,12 +778,12 @@ if __name__ == "__main__" :
     databilan.to_csv(f"Récupération des données d'études {perturbation} perturbation", sep=";", index=True)
     """
 
-    np.savez_compressed(f"Récupération des données d'études {perturbation} perturbation.npz",
-             rho = np.array(rho_evolution),
-             v = np.array(v_evolution),
-             R = np.array(R_evolution),
-             t = np.array(t_evolution),
-             xi = np.array(xi)
+    np.savez_compressed(f"Récupération des données d'études {perturbation} perturbation {cheb} cheb.npz",
+             rho = rho_evolution,
+             v = v_evolution,
+             R = R_evolution,
+             t = t_evolution,
+             xi = xi
              )
 
     #========================================
@@ -802,71 +818,73 @@ if __name__ == "__main__" :
     
     ### Affichage des différentes grandeurs calculées par rapport au temps ###
     
+    # variables étudiées en unité de code, convertir en valeur réelle dans l'affichage
+
     #===================
     # Etude de rho
     #===================
 
-    rho_centre = [rho[N//2] for rho in rho_evolution]
-    rho_surface = [rho[-1] for rho in rho_evolution]
-    rho_moyenne = [np.mean(rho) for rho in rho_evolution]
+    rho_centre = [rho[N//2]*rho0_ref for rho in rho_evolution]
+    rho_surface = [rho[-1]*rho0_ref for rho in rho_evolution]
+    rho_moyenne = [np.mean(rho*rho0_ref) for rho in rho_evolution]
     # rho_mat = np.array(rho_evolution)
 
     fig = plt.figure(dpi=100, figsize=(11,5))
     
     ax2_1 = fig.add_subplot()
     #ax2_1.plot(t_evolution, rho_evolution, '-', color = 'blue', label = "$rho (t)$")
-    ax2_1.plot(t_evolution*1e3,rho_centre,'-',color='red',label=r'$\rho(\xi=0,t)$')
-    ax2_1.plot(t_evolution*1e3,rho_surface,'-',color='blue',label=r'$\rho(\xi=1,t)$')
-    ax2_1.plot(t_evolution*1e3,rho_moyenne,'-',color='cyan',label=r'$\langle\rho\rangle(t)$')
+    ax2_1.plot(t_evolution,rho_centre,'-',color='red',label=r'$\rho(\xi=0,t)$')
+    ax2_1.plot(t_evolution,rho_surface,'-',color='blue',label=r'$\rho(\xi=1,t)$')
+    ax2_1.plot(t_evolution,rho_moyenne,'-',color='cyan',label=r'$\langle\rho\rangle(t)$')
     ax2_1.set_xlabel("temps $t$ en $ms$")
     ax2_1.set_ylabel(r"$\rho$ en $kg.m^{-3}$")
     ax2_1.legend(loc='best')
     ax2_1.grid(True)
-    ax2_1.set_title(f"Evolution de rho au fil du temps \n lors de l'oscillation de l'étoile à neutron (avec perturbation, N = {nb_iteration})")
+    ax2_1.set_title(f"Evolution de rho au fil du temps \n lors de l'oscillation de l'étoile à neutron ({perturbation} perturbation ({cheb} cheb), N = {nb_iteration})")
     
-    plt.savefig(f"Etude de rho à l'équilibre, avec perturbation pour N = {nb_iteration}.pdf")
+    plt.savefig(f"Etude de rho à l'équilibre, {perturbation} perturbation ({cheb} cheb) pour N = {nb_iteration}.pdf")
 
     
     #===================
     # Etude de v
     #===================
 
-    v_centre = [v[N//2] for v in v_evolution]
-    v_surface = [v[-1] for v in v_evolution]
-    v_moyenne = [np.mean(v) for v in v_evolution]
+    v_centre = [v[N//2]*c for v in v_evolution]
+    v_surface = [v[-1]*c for v in v_evolution]
+    v_moyenne = [np.mean(v*c) for v in v_evolution]
     # v_mat = np.array(v_evolution)
 
     fig = plt.figure(dpi=100, figsize=(11,5))
         
     ax3_1 = fig.add_subplot()
     #ax3_1.plot(t_evolution, v_evolution, '-', color = 'blue', label = "$v (t)$")
-    ax3_1.plot(t_evolution*1e3,np.array(v_centre)*1e-3,'-',color='red',label=r'$v(\xi=0,t)$')
-    ax3_1.plot(t_evolution*1e3,np.array(v_surface)*1e-3,'-',color='blue',label=r'$v(\xi=1,t)$')
-    ax3_1.plot(t_evolution*1e3,np.array(v_moyenne)*1e-3,'-',color='cyan',label=r'$\langle v\rangle(t)$')
+    ax3_1.plot(t_evolution,np.array(v_centre)*1e-3,'-',color='red',label=r'$v(\xi=0,t)$')
+    ax3_1.plot(t_evolution,np.array(v_surface)*1e-3,'-',color='blue',label=r'$v(\xi=1,t)$')
+    ax3_1.plot(t_evolution,np.array(v_moyenne)*1e-3,'-',color='cyan',label=r'$\langle v\rangle(t)$')
     ax3_1.set_xlabel("temps $t$ en $ms$")
     ax3_1.set_ylabel("$v$ en $m.ms^{-1}$") # utile de la mettre en m.ms-1 ? 
     ax3_1.legend(loc='best')
     ax3_1.grid(True)
-    ax3_1.set_title(f"Evolution de v au fil du temps \n lors de l'oscillation de l'étoile à neutron (avec perturbation, N = {nb_iteration})")
-    plt.savefig(f"Etude de v à l'équilibre, avec perturbation pour N = {nb_iteration}.pdf")
+    ax3_1.set_title(f"Evolution de v au fil du temps \n lors de l'oscillation de l'étoile à neutron ({perturbation} perturbation ({cheb} cheb), N = {nb_iteration})")
+    plt.savefig(f"Etude de v à l'équilibre, {perturbation} perturbation ({cheb} cheb) pour N = {nb_iteration}.pdf")
     
 
     #===================
     # Etude de R
     #===================
-    R_moyenne = [np.mean(R) for R in R_evolution]
+    R_moyenne = [np.mean(R*R0_ref) for R in R_evolution]
     # R_mat = np.array(R_evolution)
 
     fig = plt.figure(dpi=100, figsize=(11,5))
 
     ax4 = fig.add_subplot()
-    ax4.plot(t_evolution*1e3, R_moyenne, '-', color = 'cyan', label = "$R(t)$")
+    ax4.plot(t_evolution, R_moyenne, '-', color = 'cyan', label = "$R(t)$")
     ax4.set_xlabel("temps $t$ en $ms$")
     ax4.set_ylabel("$R$ en $m$")
     ax4.legend(loc='best')
     ax4.grid(True)
-    ax4.set_title(f"Evolution de R au fil du temps \n lors de l'oscillation de l'étoile à neutron (avec perturbation, N={nb_iteration})")
-    plt.savefig(f"Etude de R à l'équilibre, avec perturbation pour N = {nb_iteration}.pdf")
+    ax4.set_title(f"Evolution de R au fil du temps \n lors de l'oscillation de l'étoile à neutron ({perturbation} perturbation ({cheb} cheb), N={nb_iteration})")
+    plt.savefig(f"Etude de R à l'équilibre, {perturbation} perturbation ({cheb} cheb) pour N = {nb_iteration}.pdf")
     
     
     
