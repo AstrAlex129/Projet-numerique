@@ -404,38 +404,44 @@ def RK4_spatiotemp_base(f,Y,t,h): # pour chaque grandeur (faire manuellement)
     k1_rho = f[0](t,Y)
     k1_v = f[1](t,Y)
     k1_R = f[2](t,Y)
+    # k1_U = f[3](t,Y)
 
     # Ordre 2
     Y_temp_1 = [Y[0] + (h*k1_rho)/2, Y[1] + (h*k1_v)/2, Y[2] + (h*k1_R)/2]
-    # Y_temp_1 = [Y[0] + (h*k1_rho)/2, Y[1] + (h*k1_v)/2]  
+    # Y_temp_1 = [Y[0] + (h*k1_rho)/2, Y[1] + (h*k1_v)/2, Y[2] + (h*k1_R)/2,Y[3] + (h*k1_U)/2 ]
 
     k2_rho = f[0](t+h/2,Y_temp_1)
     k2_v = f[1](t+h/2,Y_temp_1)
     k2_R = f[2](t+h/2,Y_temp_1)
+    # k2_U = f[3](t+h/2,Y_temp_1)
 
     # Ordre 3
     Y_temp_2 = [Y[0] + (h*k2_rho)/2, Y[1] + (h*k2_v)/2, Y[2] + (h*k2_R)/2]
-    # Y_temp_2 = [Y[0] + (h*k2_rho)/2, Y[1] + (h*k2_v)/2]
+    # Y_temp_2 = [Y[0] + (h*k2_rho)/2, Y[1] + (h*k2_v)/2, Y[2] + (h*k2_R)/2, Y[3] + (h*k2_U)/2]
 
     k3_rho = f[0](t+h/2,Y_temp_2)
     k3_v = f[1](t+h/2,Y_temp_2)
     k3_R = f[2](t+h/2,Y_temp_2)
+    # k3_U = f[3](t+h/2,Y_temp_2)
 
     # Ordre 4
     Y_temp_3 = [Y[0] + (h*k3_rho), Y[1] + (h*k3_v), Y[2] + (h*k3_R)]
-    # Y_temp_3 = [Y[0] + (h*k3_rho), Y[1] + (h*k3_v)]
+    # Y_temp_3 = [Y[0] + (h*k3_rho), Y[1] + (h*k3_v), Y[2] + (h*k3_R),Y[3] + (h*k3_U)]
+    
 
     k4_rho = f[0](t+h,Y_temp_3)
     k4_v = f[1](t+h,Y_temp_3)
-    k4_R = f[2](t+h,Y_temp_3) 
+    k4_R = f[2](t+h,Y_temp_3)
+    # k4_U = f[3](t+h,Y_temp_3) 
 
     # Obtention de l'évolution couplé de chaque variable selon l'évolution
     Y_next_rho = Y[0] + (h/6)*(k1_rho +2*k2_rho+ 2*k3_rho + k4_rho)
     Y_next_v = Y[1] + (h/6)*(k1_v +2*k2_v+ 2*k3_v + k4_v)
     Y_next_R = Y[2] + (h/6)*(k1_R +2*k2_R+ 2*k3_R + k4_R)
+    # Y_next_U = Y[3] + (h/6)*(k1_U +2*k2_U+ 2*k3_U + k4_U)
 
     Y_next = [Y_next_rho, Y_next_v, Y_next_R]
-    # Y_next = [Y_next_rho, Y_next_v]
+    # Y_next = [Y_next_rho, Y_next_v, Y_next_R, Y_next_U]
     t_next = t+h
 
     return Y_next, t_next ## revoir l'implémentation de Y et l'utilisation future de Y_next comportant trois Y. Dois-je utiliser chaque Y pour chaque grandeur ou le tout pour chaque ?
@@ -460,7 +466,8 @@ def RK4_spatiotemp_boucle(f, Y_init, h): # pour une grandeur
     Y=Y_init.copy()
     
     for _ in range(3):
-        Y_approx_l.append([Y[0].copy(),Y[1].copy(),Y[2]]) # ajouter chaque composante de variable individuellement mais pour "un seul" élément
+        Y_approx_l.append([Y[0].copy(),Y[1].copy(),Y[2]])  # ajouter chaque composante de variable individuellement mais pour "un seul" élément
+        # Y_approx_l.append([Y[0].copy(),Y[1].copy(),Y[2],Y[3].copy()])
         Y_next,t = RK4_spatiotemp_base(f,Y,t,h)
         Y = Y_next
     
@@ -492,19 +499,23 @@ def AB3_spatiotemp_base(f, Y_init , h): # Pour une grandeur
     F0_rho = f[0](t0, Y0)
     F0_v = f[1](t0, Y0)
     F0_R = f[2](t0, Y0)
+    # F0_U = f[3](t0, Y0)
 
     #F1
     F1_rho = f[0](t1, Y1)
     F1_v = f[1](t1, Y1)
     F1_R = f[2](t1, Y1)
+    # F1_U = f[3](t1, Y1)
 
     #F2
     F2_rho = f[0](t2, Y2)
     F2_v = f[1](t2, Y2)
     F2_R = f[2](t2, Y2)
+    # F2_U = f[3](t2, Y2)
 
     # Démarrage à n = 2, et paramètres 
     Y = [Y2[0].copy(), Y2[1].copy(), Y2[2].copy()]
+    # Y = [Y2[0].copy(), Y2[1].copy(), Y2[2].copy(), Y2[3].copy()]
     t = 2*h
     n = 0
 
@@ -526,11 +537,14 @@ def AB3_spatiotemp_base(f, Y_init , h): # Pour une grandeur
         Y_next_rho = Y[0] + h*(23*F2_rho - 16*F1_rho + 5*F0_rho)/12
         Y_next_v = Y[1] + h*(23*F2_v   - 16*F1_v   + 5*F0_v)/12
         Y_next_R = Y[2] + h*(23*F2_R   - 16*F1_R   + 5*F0_R)/12
+        # Y_next_U = Y[3] + h*(23*F2_U   - 16*F1_U   + 5*F0_U)/12
 
         Y_next = [Y_next_rho, Y_next_v, Y_next_R]
+        # Y_next = [Y_next_rho, Y_next_v, Y_next_R, Y_next_U]
 
         if n%1000 == 0 :
             res.append([Y_next_rho.copy(), Y_next_v.copy(), Y_next_R.copy()])
+            # res.append([Y_next_rho.copy(), Y_next_v.copy(), Y_next_R.copy(),Y_next_U.copy()])
 
         t_next = t + h
         n += 1
@@ -539,6 +553,10 @@ def AB3_spatiotemp_base(f, Y_init , h): # Pour une grandeur
         F0_rho, F0_v, F0_R = F1_rho, F1_v, F1_R
         F1_rho, F1_v, F1_R= F2_rho, F2_v, F2_R 
         F2_rho, F2_v, F2_R= f[0](t_next, Y_next), f[1](t_next, Y_next), f[2](t_next, Y_next)
+
+        # F0_rho, F0_v, F0_R, F0_U = F1_rho, F1_v, F1_R, F1_U
+        # F1_rho, F1_v, F1_R, F1_U = F2_rho, F2_v, F2_R, F2_U 
+        # F2_rho, F2_v, F2_R, F2_U= f[0](t_next, Y_next), f[1](t_next, Y_next), f[2](t_next, Y_next),f[3](t_next, Y_next) 
         
         Y, t = Y_next, t_next
 
@@ -672,7 +690,10 @@ if __name__ == "__main__" :
     # R_num = R_phys/R0_ref 
 
     ## U ##
-    # [Plus tard]
+    # U_phys =
+    # U0_ref =
+    U0 = 1
+    # U_num = U_phys/U0_ref
 
     ## t ##
     t_phys_max = 12e-3      # temps max d'étude en s 
@@ -714,6 +735,7 @@ if __name__ == "__main__" :
     v_init = 0 # m.s-1
     rho_init = rho_eq_num
     R_init = r0_num # m 
+    # U_init = # à modifier  
 
     ## différencier variable physique (rho0 = 1e17) et variable numérique (rho0 = 1)
 
@@ -721,14 +743,21 @@ if __name__ == "__main__" :
     h = dt # s durée donc cohérence avec l'oscillation des étoiles minutes, heures... ? 
 
     ## Initialisation des tableaux initiales
-    rho_init_list = rho_init
-    v_init_list = np.ones(N)*(r/r0_num)*1e-4
     perturbation = "avec"
     cheb = "sans"
+    # approximation = "sans"
+
+    rho_init_list = rho_init
+    v_init_list = np.ones(N)*(r/r0_num)*1e-4
     R_init_list = R_init # float 
+    # U_list_init = U_init
+
+    
 
     Y = [rho_init_list,v_init_list,R_init_list] # ne pas utiliser de np.array si tous les éléments ne sont pas du même type ni de la même taille
+    # Y = [rho_init_list,v_init_list,R_init_list, U_list_init]
     f = [F_global_continuite, F_global_euler, F_global_geometrique]
+    # f = [F_global_continuite, F_global_euler, F_global_geometrique, F_global_poisson]
 
     # création des varaiblels dans un fichier, avec zeros ou ligne par liogne 
 
@@ -748,6 +777,7 @@ if __name__ == "__main__" :
     rho_evolution = np.array([Yg[0] for Yg in res_grandeur]) 
     v_evolution = np.array([Yg[1] for Yg in res_grandeur]) 
     R_evolution = np.array([Yg[2] for Yg in res_grandeur]) 
+    # U_evolution = np.array([Yg[3] for Yg in res_grandeur])
 
     nb_iteration = len(rho_evolution)
     t_evolution = np.linspace(0,t*1e3,nb_iteration) # ms
@@ -757,12 +787,21 @@ if __name__ == "__main__" :
     #========================================
 
     np.savez_compressed(f"Récupération des données d'études {perturbation} perturbation {cheb} cheb.npz",
-             rho = rho_evolution,
-             v = v_evolution,
-             R = R_evolution,
-             t = t_evolution,
-             xi = xi
-             )
+                rho = rho_evolution,
+                v = v_evolution,
+                R = R_evolution,
+                t = t_evolution,
+                xi = xi
+                )
+    
+    # np.savez_compressed(f"Récupération des données d'études {perturbation} perturbation {cheb} cheb {approximation} approximation.npz",
+    #          rho = rho_evolution,
+    #          v = v_evolution,
+    #          R = R_evolution,
+    #          U = U_evolution,
+    #          t = t_evolution,
+    #          xi = xi
+    #          )
 
     #========================================
     # Test Résolution Problème
