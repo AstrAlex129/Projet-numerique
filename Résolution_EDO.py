@@ -1,32 +1,51 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-Created on Tue Sep 29 15:51:06 2026
-
-@author: skraburskia
-"""
-
 # Bibliothèque
 import numpy as np 
 import matplotlib.pyplot as plt
 from timeit import default_timer as timer
-from matplotlib.animation import FuncAnimation
 
 
 #=========================================
 # Equation Spatio-temporelle Méthode spectrale et Tchebychev
 #=========================================
 
-# On conserve les fonctions mais il faudra modifier leur structure interne 
-# en remplaçant les dérivées spatiales par les polynômes de Tchebychev et 
-# pour l'étude spatiale. Concernant l'étude temporelle on utilisera Crank-Nickolson 
-# Ainsi que des méthodes spectrales. La convergence se fera plus rapidement que dans 
-# le cas classique
-
-
 #=========================================
 # Construction des fonctions de Tchebychev
 #=========================================
+def cheb_diff_matrix_coeff_space(N):
+    """
+    Generates the N x N Chebyshev differentiation matrix in coefficient space (D_coeff).
+
+    If 'a' is the vector of Chebyshev coefficients for f(x), then 'b' = D_coeff @ 'a'
+    is the vector of coefficients for f'(x).
+
+    Uses the recurrence relation: b_k = (1/c_k) * (b_{k+2} + 2*(k+1)*a_{k+1})
+    where c_k = 2 for k=0, and c_k = 1 for k > 0.
+    """
+    if N == 1:
+        return np.array([[0.0]])
+
+    D_coeff = np.zeros((N, N))
+
+    # 1. Handle k = N-2 row (b_{N-2})
+    # The recurrence simplifies to: b_{N-2} = 2*(N-1) * a_{N-1}.
+    # Since N-2 > 0, c_{N-2} = 1.
+    if N >= 2:
+        D_coeff[N - 2, N - 1] = 2.0 * (N - 1)
+
+    # 2. Iterate backwards for k = N-3, N-4, ..., 0
+    for k in range(N - 3, -1, -1):
+        # Determine c_k: c_k = 2 if k=0, c_k = 1 otherwise (for k > 0)
+        c_k = 2.0 if k == 0 else 1.0
+
+        # Term 1: Dependency on a_{k+1}: 2*(k+1)*a_{k+1} / c_k
+        D_coeff[k, k + 1] = 2.0 * (k + 1) / c_k
+
+        # Term 2: Dependency on b_{k+2}: b_{k+2} / c_k
+        if k + 2 < N:
+            # We copy coefficients from the row for b_{k+2}, scaled by 1/c_k
+            D_coeff[k, k + 2 :] = D_coeff[k + 2, k + 2 :] / c_k
+
+    return D_coeff
 
 def cheb_diff_matrix(N):
     """Generate the Chebyshev Differentiation Matrix D_N on [-1, 1] (CGL points)."""
@@ -197,12 +216,36 @@ def cheb_spectral_division_by_x(fx):
 
     return gx
 
+def integrate_cheb(f, N):
+    """
+    Integrates an even function f(x) on the CGL grid on [-1, 1] using
+    Clenshaw-Curtis quadrature from Chebyshev coefficients a_k.
+    f must be defined on the full domain [-1, 1].
+    The result is I = integral[-1, 1] f(x) dx
+    """
+    if N == 1:
+        return 0.0
+
+    a = cheb_transform(f)  # Get Chebyshev coefficients
+    integral = 0.0
+
+    # Clenshaw-Curtis weights: w_k = 2 / (1 - k^2) for even k >= 2. w_0 = 2.
+
+    # T_0 integral is 2*a_0.
+    integral += 2.0 * a[0]
+
+    # Iterate over even indices k=2, 4, 6...
+    for k in range(2, N, 2):
+        integral += 2.0 * a[k] / (1.0 - k**2)
+
+    return integral
+
 
 #=========================================
 # Fonctions initiales
 #=========================================
 
-def F_spatiotemp_continuite_spec(rho, v, R, xi, t,D): 
+def F_spatiotemp_continuite_spec(rho, v, R, xi, t,Dc): 
     """ 
     Implémente la fonction totale de l'équation de continuité suite à la transition physique -> numérique.
     Permet de déterminer l'évolution de rho, via les méthodes spectrales
@@ -211,35 +254,32 @@ def F_spatiotemp_continuite_spec(rho, v, R, xi, t,D):
         rho (list) : Densité de l'étoile à neutron.
         v (list) : Vitesse d'oscillation (ou du déplacement interne).
         R (float) : Rayon évolutif physique de l'étoile à neutron.
-        xi (list) : [Définition] représente r/R(t).
+        xi (list) : Grille du système
         t (list) : Temps d'étude.
-        D (list[list]) : Matrice de dérivation
+        Dc (list[list]) : Matrice de dérivation de coefficients 
     
     Returns :
-        list : (L) - L est l'expression numérique de la fonction destinées
+        list : (L) - L est l'expression numérique de la fonction destinée
     """    
     # Initialisation des tableaux
-    S = np.zeros(len(rho)) # terme source de la fonction - initialisation 
-    F = np.zeros(len(rho)) # terme principal de la fonction - initialisation
+    #S = np.zeros(len(rho)) # terme source de la fonction - initialisation 
+    #F = np.zeros(len(rho)) # terme principal de la fonction - initialisation
     L = np.zeros(len(rho)) # terme total souhaité - initialisation
 
     dRdt = F_geometrique_spec(v)
 
-    ## Avec cheb
-    # Obtention des termes tel que L = F + S 
-    #S = (xi*rho)*(dRdt) - (2*v0*v)/(R)*cheb_spectral_division_by_x(rho) - (rho*v0)/R *icheb_transform(D@cheb_transform(v))
-    #F = -(v*v0)/(R) * icheb_transform(D@cheb_transform(rho))
+    ## Avec cheb (Moi)
+    #S = (xi*rho)*(dRdt) - (2*v0*v)/(R)*cheb_spectral_division_by_x(rho) - (rho*v0)/R *cheb_deriv(v)
+    #F = -(v*v0)/(R) * cheb_deriv(rho)
 
-    ## Sans cheb
-    S = (xi*rho)*(dRdt) - (2*v0*v)/(R)*cheb_spectral_division_by_x(rho) - (rho*v0)/R *icheb_transform(D@cheb_transform(v))
-    F = -(v*v0)/(R) * icheb_transform(D@cheb_transform(rho))
+    #L = F + S
     
-    
-    L = F + S
-
+    ## (Raphaël)
+    L = dRdt/R * xi * icheb_transform(Dc@cheb_transform(rho)) - 1/R * icheb_transform(Dc@cheb_transform(rho*v)) - 2/R *cheb_spectral_division_by_x(rho*v) # ou faire la division avec rho et v ou v 
+ 
     return L
 
-def F_spatiotemp_euler_spec(rho, v, R, xi, t, D): 
+def F_spatiotemp_euler_spec(rho, v, R, xi, t, Dc): 
     """ 
     Implémente la fonction totale de l'équation d'Euler suite à la transition physique -> numérique.
     Permet de déterminer l'évolution de v, via les méthodes spectrales
@@ -248,37 +288,32 @@ def F_spatiotemp_euler_spec(rho, v, R, xi, t, D):
         rho (list) : Densité de l'étoile à neutron.
         v (list) : Vitesse d'oscillation (ou du déplacement interne).
         R (float) : Rayon évolutif physique de l'étoile à neutron.
-        xi (list) : [Définition] représente r/R(t).
+        xi (list) : Grille du système.
         t (list) : Temps d'étude.
-        D (list[list]) : Matrice de dérivation 
+        D (list[list]) : Matrice de dérivation de coefficient
         
     Returns :
-        list : (L) - L est l'expression numérique de la fonction destinées
+        list : (L) - L est l'expression numérique de la fonction destinée
     """     
     # Initialisation des tableaux
-    S = np.zeros(len(v))    # terme source de la fonction - initialisation
-    F = np.zeros(len(v))    # terme principal de la fonction - initialisation
+    #S = np.zeros(len(v))    # terme source de la fonction - initialisation
+    #F = np.zeros(len(v))    # terme principal de la fonction - initialisation
     L = np.zeros(len(v))    # terme finale souhaité - initialisation
 
     dRdt = F_geometrique_spec(v)
 
-    ## Avec cheb
-    #T_press = -(gamma)/(v0*R)* icheb_transform(D@cheb_transform(rho)) * K_num *(rho*rho0)**(gamma-2)
-    #T_grav = - 1/(v0*R)*icheb_transform(D@cheb_transform(U0_eq_num))
+    ## Avec cheb (Moi)
+    #T_press = -(gamma)/(v0*R)* cheb_deriv(rho) * K_num *(rho*rho0)**(gamma-2)
+    #T_grav = - 1/(v0*R)*cheb_deriv(U0_eq_num)
 
-    # Obtention des termes tel que L = F + S 
+    # # Obtention des termes tel que L = F + S 
     #S = T_press + T_grav + xi*v * (dRdt) 
-    #F = -(v0*v)/(R)*icheb_transform(D@cheb_transform(v))
-
-    ## Sans cheb
-    T_press = -(gamma)/(v0*R)* icheb_transform(D@cheb_transform(rho)) * K_num *(rho*rho0)**(gamma-2)
-    T_grav = - 1/(v0*R)*icheb_transform(D@cheb_transform(U0_eq_num))
-
-    # Obtention des termes tel que L = F + S 
-    S = T_press + T_grav + xi*v * (dRdt) 
-    F = -(v0*v)/(R)*icheb_transform(D@cheb_transform(v))
+    #F = -(v0*v)/(R)*cheb_deriv(v)
     
-    L = F + S
+    #L = F + S
+
+    ## (Raphaël)
+    L = dRdt/R * xi *icheb_transform(Dc@cheb_transform(v)) - v/R* icheb_transform(Dc@cheb_transform(v)) - gamma*((K_num)/(R))*(rho*rho0)**(gamma-2)*icheb_transform(Dc@cheb_transform(rho)) -1/R* icheb_transform(Dc@cheb_transform(U0_eq_num))
 
     return L
 
@@ -297,7 +332,7 @@ def F_geometrique_spec(v) : # correspond à la dernière valeur de v tel que v v
 
     return L
 
-def F_spatiotemp_poisson_spec(rho, R, U, D): # Faire plus tard. Pour l'instant U = U_eq
+def F_spatiotemp_poisson_spec(rho, R, U, Dc): # Faire plus tard. Pour l'instant U = U_eq
     """
     Implémente la fonction totale de Poisson suite à la transition physique -> numérique.
     Permet d'obtenir l'évolution de U.
@@ -311,6 +346,9 @@ def F_spatiotemp_poisson_spec(rho, R, U, D): # Faire plus tard. Pour l'instant U
     Returns :
         list : (L) - L est l'expression numérique de la fonction destinées
     """
+
+    # d2U/dxi2 + 2/xi*dU/dxi = (4*pi*G*r0**2)  * R**2 * rho
+
     pass
 
 #=========================================
@@ -329,7 +367,7 @@ def F_global_euler(t, Y, xi):
         function : (F_spatiotemp_euler) - Permet de calculer la fonction global et d'obtenir son return 
     """
     rho, v, R = Y
-    return F_spatiotemp_euler_spec(rho, v, R, xi, t, D)
+    return F_spatiotemp_euler_spec(rho, v, R, xi, t, Dc)
 
 def F_global_continuite(t, Y,xi):
     """ 
@@ -343,7 +381,7 @@ def F_global_continuite(t, Y,xi):
         function : (F_spatiotemp_continuite) - Permet de calculer la fonction global et d'obtenir son return 
     """
     rho, v, R = Y 
-    return F_spatiotemp_continuite_spec(rho, v, R, xi, t, D)
+    return F_spatiotemp_continuite_spec(rho, v, R, xi, t, Dc)
 
 def F_global_geometrique(t,Y):
     """ 
@@ -520,9 +558,9 @@ def AB3_spatiotemp_base(f, Y_init,xi, h): # Pour une grandeur
     n = 0
 
     # Permet de voir si la simulation fonctionne ou pas
-    print(np.max(np.abs(F0_v)))
-    print(np.max(np.abs(F1_v)))
-    print(np.max(np.abs(F2_v)))
+    #print(np.max(np.abs(F0_v)))
+    #print(np.max(np.abs(F1_v)))
+    #print(np.max(np.abs(F2_v)))
 
     res = [Y0,Y1,Y2] # evolution de la taille de la liste
     
@@ -543,7 +581,7 @@ def AB3_spatiotemp_base(f, Y_init,xi, h): # Pour une grandeur
         Y_next = [Y_next_rho, Y_next_v, Y_next_R]
         # Y_next = [Y_next_rho, Y_next_v, Y_next_R, Y_next_U]
 
-        if n%1000 == 0 :
+        if n%100 == 0 :
             res.append([Y_next_rho.copy(), Y_next_v.copy(), Y_next_R.copy()])
             # res.append([Y_next_rho.copy(), Y_next_v.copy(), Y_next_R.copy(),Y_next_U.copy()])
 
@@ -561,7 +599,7 @@ def AB3_spatiotemp_base(f, Y_init,xi, h): # Pour une grandeur
         
         Y, t = Y_next, t_next
 
-    print(f"Temps de simulation virtuelle final t = {t} s et nombre d'itération finale à {n}")
+    print(f"-- Temps de simulation virtuelle final t = {t} s et nombre d'itération finale à {n} --")
     
     return res, t       
 
@@ -637,7 +675,7 @@ if __name__ == "__main__" :
     rho_c_num = rho_c_phys/rho0_ref # conversion en unité de code, variable à utiliser dans le code 
 
     ## Itération ## 
-    N = 33 # itération max 
+    # N = 33 # itération max 
     n_occ = int(t_phys_max/dt) # taille de la matrice finale # utiliser le reshape, mais avant recomprendre comme les données passe de 0 à une valeur au cours de la simulation
     
     # Grandeur numérique remplacement
@@ -646,15 +684,16 @@ if __name__ == "__main__" :
     #==========
     # xi et h 
     #==========
-    Xi = [np.cos(np.pi*np.arange(N)/(N-1))] # pour les variations d'études à faire simultanemment | faire attention au x dans les cheb
-    ii = np.arange(0,len(Xi),1)
-    H = [dt] # dt = 1e-3
+    N = [10,20,30,33,40]
+    Xi = [np.cos(np.pi*np.arange(n)/(n-1)) for n in N] # pour les variations d'études à faire simultanemment | faire attention au x dans les cheb
+    ii = np.arange(0,len(N),1)
+    H = [0.01, 0.005, 0.002, 0.001,0.0005] # dt = 1e-3
 
     ## Boucle d'étude selon la variation possible de xi ou h
     start_tot = timer()
-    for (xi,it) in zip(Xi,ii) :
+    for (xi,n) in zip(Xi,N) :
 
-        print(f"simulation pour xi = xi[{it}]")
+        print(f"--- Simulation pour N = {n} ---")
 
         r = xi*r0_num # R0 tester sa signification lors des runs
 
@@ -669,12 +708,12 @@ if __name__ == "__main__" :
         # U_init = # à modifier  
 
         ## Initialisation des tableaux initiales
-        perturbation = "sans"
+        perturbation = "avec"
         cheb = "avec"
         # approximation = "sans"
 
         rho_init_list = rho_init
-        v_init_list = np.zeros(N) # np.ones(N)*(r/r0_num)*1e-4
+        v_init_list = np.ones(n)*(r/r0_num)*1e-4
         R_init_list = R_init # float 
         # U_list_init = U_init
 
@@ -689,18 +728,18 @@ if __name__ == "__main__" :
         ### Mise en place de l'étude ###
 
         ## Matrice de dérivation, méthode spectrale
-        D = cheb_diff_matrix(N)
+        Dc = cheb_diff_matrix_coeff_space(n)
 
         ## Obtention des valeurs recherchées
         for h in H :
 
-            print(f'début de simulation pour h = {h}')
+            print(f'--- Début de simulation pour h = {h} --- ')
             
             start = timer()
             res_grandeur,t = AB3_spatiotemp_base(f,Y,xi,h)
             end = timer()
 
-            print(f'La simulation a duré, en temps réel, {end-start} s avec h = {h} et xi = xi[{it}]')
+            # print(f'La simulation a duré, en temps réel, {end-start} s avec h = {h} et N = {n}')
 
             rho_evolution = np.array([Yg[0] for Yg in res_grandeur]) 
             v_evolution = np.array([Yg[1] for Yg in res_grandeur]) 
@@ -708,28 +747,39 @@ if __name__ == "__main__" :
             # U_evolution = np.array([Yg[3] for Yg in res_grandeur])
 
             nb_iteration = len(rho_evolution)
-            t_evolution = np.linspace(0,t*1e3,nb_iteration) # ms
+            t_evolution = np.linspace(0,t,nb_iteration) # s
 
+            rho = rho_evolution[0]
+            v = v_evolution[0]
+            R = R_evolution[0]
+
+            #========================================
+            # Test Résolution Problème
+            #========================================
+
+        
             #========================================
             # Conservation des données (cf. Archives)
             #========================================
 
-            np.savez_compressed(f"Récupération des données d'études {perturbation} perturbation {cheb} cheb, pour h = {h} et xi = xi[{it}].npz",
+            np.savez_compressed(f"Récupération des données d'études nouv {perturbation} perturbation {cheb} cheb, pour h = {h} et N = {n}.npz",
                         rho = rho_evolution,
                         v = v_evolution,
                         R = R_evolution,
                         t = t_evolution,
-                        xi = xi,
-                        h = h
+                        xi = xi
+                        A = A
                         )
 
-        end_tot = timer()
+            print()
 
-        print(f'La totalité de la simulation a duré pendant {end_tot-start_tot} s ')
+    end_tot = timer()
 
-    #========================================
-    # Test Résolution Problème
-    #========================================
+    t_min = int((end_tot-start_tot)//60)
+    t_sec = int(((end_tot-start_tot)/60-t_min)*60)
+
+    print(f'=== La totalité de la simulation a duré pendant {t_min} min et {t_sec} s ===')
+
 
     # En attente de test   
 
