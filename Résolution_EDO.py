@@ -637,9 +637,7 @@ def AB3_spatiotemp_base(f, Y_init,xi, h):
         # Reconstruction de l'état global
         Y_next = [Y_next_rho, Y_next_v, Y_next_R]
 
-        # Archivage toutes les 20 itérations
-        if n%20 == 0 :
-            res.append([Y_next_rho.copy(), Y_next_v.copy(), Y_next_R.copy()]) # tabs copiés afin d'éviter la perturbation des états suivants
+        res.append([Y_next_rho.copy(), Y_next_v.copy(), Y_next_R.copy()]) # tabs copiés afin d'éviter la perturbation des états suivants
 
         # Calcul de l'instant suivant
         t_next = t + h
@@ -751,9 +749,13 @@ if __name__ == "__main__":
     # Résolutions spatiales et temporelles
     #=========================================
 
+    ## Amplitude pour la vitesse initiales 
+    # A_values = [0.0005, 0.0001, 0.001, 0.005,0.01]
+    A_values = [0.0001]
+
     ## Spatiales
-    # N = [10,20,30,33,40] # Nombre de points de grille
-    N = [33]
+    N = [10,20,30,33,40] # Nombre de points de grille
+    # N = [33]
 
     # Construction des grilles de Tchebychev
     Xi = [np.cos(np.pi*np.arange(n)/(n-1)) for n in N]
@@ -762,8 +764,8 @@ if __name__ == "__main__":
     ii = np.arange(0,len(N),1)
 
     ## Temporelles
-    # H = [0.01, 0.005, 0.002, 0.001,0.0005] # Liste des pas temporels étudiés en unités de code.
-    H = [0.001]
+    H = [0.01, 0.005, 0.002, 0.001,0.0005] # Liste des pas temporels étudiés en unités de code.
+    # H = [0.001]
 
     #============================================
     # Mise en marche de la simulation numérique
@@ -772,72 +774,75 @@ if __name__ == "__main__":
     start_tot = timer() # temps total de la simulation
 
     ## Résolution spatiale
-    for (xi,n) in zip(Xi,N):
+    for a in A_values :
+        print(f'--- Simulation pour A = {a} ---')
 
-        print(f"--- Simulation pour N = {n} ---")
+        for (xi,n) in zip(Xi,N):
 
-        # Construction du rayon spatial associé à chaque point de la grille normalisée.
-        r = xi*r0_num # coordonnée radiale initiale
+            print(f"--- Simulation pour N = {n} ---")
 
-        # Grandeur à l'état d'équilibre
-        rho_eq_num = rho_c_num*np.sinc(r/r0_num)
-        U0_eq_num = -2*K_num*rho_c_num*(1+np.sinc(r/r0_num))
+            # Construction du rayon spatial associé à chaque point de la grille normalisée.
+            r = xi*r0_num # coordonnée radiale initiale
 
-        # Conditions initiales des grandeurs
-        v_init = 0 # m.s-1
-        rho_init = rho_eq_num
-        R_init = r0_num # Rayon initial en unités de code
+            # Grandeur à l'état d'équilibre
+            rho_eq_num = rho_c_num*np.sinc(r/r0_num)
+            U0_eq_num = -2*K_num*rho_c_num*(1+np.sinc(r/r0_num))
 
-        # Configuration de l'étude
-        perturbation = "avec"
-        # approximation = "sans"
+            # Conditions initiales des grandeurs
+            v_init = a*xi                       # 0  m.s-1
+            rho_init = rho_eq_num
+            R_init = r0_num # Rayon initial en unités de code
 
-        # Conditions initiales (en unité de code) du système couplé
-        rho_init_list = rho_init
-        v_init_list = np.ones(n)*(r/r0_num)*1e-4
-        R_init_list = R_init
+            # Configuration de l'étude
+            perturbation = "avec"
+            # approximation = "sans"
 
-        # Construction de l'état global initial
-        Y = [rho_init_list,v_init_list,R_init_list]
+            # Conditions initiales (en unité de code) du système couplé
+            rho_init_list = rho_init
+            v_init_list = np.ones(n)*v_init              # np.ones(n)*(r/r0_num)*1e-4 > 1e-4 * xi avec A = 1e-4
+            R_init_list = R_init
 
-        # Fonction d'évolution des grandeurs d'études
-        f = [F_global_continuite, F_global_euler, F_global_geometrique]
+            # Construction de l'état global initial
+            Y = [rho_init_list,v_init_list,R_init_list]
 
-        # Matrice de dérivation dans l'espace des coefficients de Tchebychev.
-        Dc = cheb_diff_matrix_coeff_space(n)
+            # Fonction d'évolution des grandeurs d'études
+            f = [F_global_continuite, F_global_euler, F_global_geometrique]
+
+            # Matrice de dérivation dans l'espace des coefficients de Tchebychev.
+            Dc = cheb_diff_matrix_coeff_space(n)
 
 
-        ## Résolution temporelle
-        for h in H:
-            print(f'--- Début de simulation pour h = {h} --- ')
+            ## Résolution temporelle
+            for h in H:
+                print(f'--- Début de simulation pour h = {h} --- ')
 
-            # Obtention de nos grandeurs d'études
-            res_grandeur,t = AB3_spatiotemp_base(f,Y,xi,h)
+                # Obtention de nos grandeurs d'études
+                res_grandeur,t = AB3_spatiotemp_base(f,Y,xi,h)
 
-            # Extraction des grandeurs évolutives
-            rho_evolution = np.array([Yg[0] for Yg in res_grandeur])
-            v_evolution = np.array([Yg[1] for Yg in res_grandeur])
-            R_evolution = np.array([Yg[2] for Yg in res_grandeur])
+                # Extraction des grandeurs évolutives
+                rho_evolution = np.array([Yg[0] for Yg in res_grandeur])
+                v_evolution = np.array([Yg[1] for Yg in res_grandeur])
+                R_evolution = np.array([Yg[2] for Yg in res_grandeur])
 
-            # Nombre d'états effectivement archivés.
-            nb_iteration = len(rho_evolution)
+                # Nombre d'états effectivement archivés.
+                nb_iteration = len(rho_evolution)
 
-            # Plage temporelle pour l'archivage
-            t_evolution = np.linspace(0,t,nb_iteration)
+                # Plage temporelle pour l'archivage
+                t_evolution = np.linspace(0,t,nb_iteration)
 
-            #=========================
-            # Archivage des grandeurs
-            #=========================
+                #=========================
+                # Archivage des grandeurs
+                #=========================
 
-            np.savez_compressed(f"Récupération des données d'études nouv {perturbation} perturbation, pour h = {h} et N = {n}.npz",
-                        rho = rho_evolution,
-                        v = v_evolution,
-                        R = R_evolution,
-                        t = t_evolution,
-                        xi = xi,
-                        )
+                np.savez_compressed(f"Récupération des données d'études nouv {perturbation} perturbation, pour h = {h}, N = {n} et A = {a}.npz",
+                            rho = rho_evolution,
+                            v = v_evolution,
+                            R = R_evolution,
+                            t = t_evolution,
+                            xi = xi,
+                            )
 
-            print()
+                print()
 
 
     ## Fin de l'étude numérique
