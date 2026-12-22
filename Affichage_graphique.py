@@ -123,14 +123,14 @@ def sphere_physique_osc(frame):
 
     """
     # Préparation Affichage
-    R_max = max(np.max(np.abs(x_fixe)),np.max(np.abs(y_fixe)),np.max(np.abs(z_fixe)))    
+    R_max = max(np.max(np.abs(x_fixe)),np.max(np.abs(y_fixe)),np.max(np.abs(z_fixe)))
     
     # Affichage des sphères fixe et mobile avec 'Réinitialisation' de l'affichage à chaque plot    
     ax1.clear()
 
     # Valeur occurence
-    R = R_evolution_code[frame]
-    R_affichage = (R_evolution_code[0]+ 1000*(R-R_evolution_code[0]))*R0_ref # afin d'amplifier l'affichage pour rendre les oscillations visibles
+    R = R_mat[frame]
+    R_affichage = (R_mat[0]+ 1000*(R-R_mat[0]))*R0_ref # afin d'amplifier l'affichage pour rendre les oscillations visibles
 
     x_osc = R_affichage*np.sin(theta)*np.cos(phi)
     y_osc = R_affichage*np.sin(theta)*np.sin(phi)
@@ -272,11 +272,17 @@ if __name__ == "__main__" :
     # Indices correspondant aux différentes grilles xi
     N_values = [10,20,30,33,40]
 
-    # Indice de la grille conservée pour l'étude temporelle
-    n_fixe = 33
+    # Valeurs des différentes amplitudes
+    A_values = [0.0005, 0.0001, 0.001, 0.005,0.01]
 
     # Pas temporel conservé pour l'étude spatiale
     h_fixe = 0.001
+
+    # Indice de la grille conservée pour l'étude temporelle
+    n_fixe = 33
+
+    # Amplitude conservée pour l'étude des grandeurs 
+    A_fixe = 0.0001
 
     #=========================================
     # Convergence temporelle, fixation de N
@@ -320,6 +326,8 @@ if __name__ == "__main__" :
     ax.legend(loc='best')
     ax.grid(True)
 
+    plt.savefig("Convergence temporelle.pdf")
+
     #=========================================
     # Convergence spatiale, fixation de h
     #=========================================
@@ -362,46 +370,51 @@ if __name__ == "__main__" :
     ax_.set_title("Convergence spatiale")
     ax_.grid(True, which="both")
     ax_.legend()
+    plt.savefig("Convergence spatiale")
 
     plt.show()
 
     #==============================================
     # Préparation pour la représentation graphique
     #==============================================
+    # Mise en place de boucle pour chaque représentation avec la comparaison entre les différentes amplitudes
 
-    # Récupération des valeurs archivées
-    fichier = (f"Récupération des données d'études nouv {perturbation} perturbation, pour h = {h_fixe} et N = {n_fixe}.npz")
-    data = np.load(fichier)
+    # Récupération des valeurs archivées selon les différentes valeurs de A dans un dictionnaire
+    resultats_listA = []
 
-    # Assimilation
-    rho_evolution_code = data["rho"]
-    v_evolution_code=data["v"]
-    R_evolution_code=data["R"]
-    t_evolution_code=data["t"]
-    xi=data["xi"]
-    h=h_fixe
+    for A in A_values :
+        fichier = f"Récupération des données d'études nouv {perturbation} perturbation, pour h = {h_fixe}, N = {n_fixe} et A = {A}.npz"
 
-    # Conversion en unité SI
-    rho_data = rho_evolution_code*rho0_ref
-    v_data = v_evolution_code*c
-    R_data = R_evolution_code*R0_ref
-    t_data = t_evolution_code*t0_ref
+        with np.load(fichier) as data:
+            rho_evolution_code = np.array(data["rho"])
+            v_evolution_code = np.array(data["v"])
+            R_evolution_code = np.array(data["R"])
+            t_evolution_code = np.array(data["t"])
+            xi = np.array(data["xi"])
 
-    # A utiliser quand c'est nécessaire | parité de xi_h [-1,1]
-    nh = n_fixe//2 + 1
-    xi_h = xi[:nh]
+        # Conversion en unités physiques
+        rho_data = rho_evolution_code*rho0_ref
+        v_data = v_evolution_code*c
+        R_data = R_evolution_code*R0_ref
+        t_data = t_evolution_code*t0_ref
 
-    nt = len(rho_evolution_code) # faire correspondre avec nt ou N
+        # Conservation des résultats
+        resultats_listA.append({"A": A,"rho": rho_data,"v": v_data,"R": R_data,"t" : t_data,"xi": xi})
+
+    t_data_listA = [resultats_listA[i]["t"] for i in range(len(A_values))]
+    t_data = resultats_listA[A_values.index(0.0001)]["t"]
+
+    nt = len(resultats_listA[0]["rho"])
 
     ## Données déterminées via la récupération ##
     # Unité de code
     r0_num = np.sqrt((np.pi*K_num)/(2*G_num))
-    r = xi*r0_num # R0 tester sa signification lors des runs
+    r = xi*r0_num 
     rho_eq_num = rho_c_num*np.sinc(r/r0_num)
 
     # Physique
     r0_phys = np.sqrt((np.pi*K_phys)/(2*G_phys))
-    r_phys = xi*r0_phys # R0 tester sa signification lors des runs
+    r_phys = xi*r0_phys 
     rho_eq_phys = rho_c_phys*np.sinc(r_phys/r0_phys)
 
     #==========================================================
@@ -409,7 +422,8 @@ if __name__ == "__main__" :
     #==========================================================
 
     # titre graphique répétitif
-    titre_etude = f"({perturbation} perturbation, h = {h_fixe}, N = {n_fixe})"
+    titre_etude_A = f"({perturbation} perturbation, h = {h_fixe}, N = {n_fixe}, A = {A_values})"
+    titre_etude = f"({perturbation} perturbation, h = {h_fixe}, N = {n_fixe}, A = {A_fixe})"
 
     #=========================================
     # Étude de la densité rho
@@ -425,10 +439,17 @@ if __name__ == "__main__" :
 
     ## Extraction des grandeurs de rho nécessaires
     
-    rho_centre = rho_data[:,n_fixe//2]                      # Densité centrale 
-    rho_surface = rho_data[:,-1]                            # Densité à la surface 
-    rho_moy = [np.mean(rho_data[i]) for i in range(nt)]     # Moyenne des valeurs de densité à chaque instant
-    rho_mat = rho_data                                      # Tableau complet des profils spatio-temporels.
+    rho_centre_listA = [resultats_listA[i]["rho"][:,n_fixe//2] for i in range(len(A_values))]                      # Densité centrale 
+    rho_centre = resultats_listA[A_values.index(A_fixe)]["rho"][:,n_fixe//2]
+                                             
+    rho_surface_listA = [resultats_listA[i]["rho"][:,-1] for i in range(len(A_values))]                            # Densité à la surface 
+    rho_surface = resultats_listA[A_values.index(A_fixe)]["rho"][:,-1]
+    
+    rho_moy_listA = [np.mean(resultats_listA[i]["rho"][j]) for i in range(len(A_values)) for j in range(nt)]       # Moyenne des valeurs de densité à chaque instant
+    rho_moy = [np.mean(resultats_listA[A_values.index(A_fixe)]["rho"][j]) for j in range(nt)]
+    
+    rho_mat_listA = [resultats_listA[i]["rho"] for i in range(len(A_values))]                                      # Tableau complet des profils spatio-temporels.
+    rho_mat = resultats_listA[A_values.index(A_fixe)]["rho"]
 
     #------------------------------------------------
     # Evolution temporelle de la densité centrale
@@ -446,20 +467,23 @@ if __name__ == "__main__" :
 
     ## Affichage
     fig2_1 = plt.figure(dpi=100, figsize=(11,5))  
-    ax2_1 = fig2_1.add_subplot()                            
+                                
+    for a in A_values : 
+        mask = rho_centre_listA[A_values.index(a)][0]
 
-    # Les variations seront représentées relativement la densité centrale initiale
-    mask = rho_centre[0]
-
-    # Évolution temporelle de la densité centrale
-    ax2_1.plot(t_data*1e3,rho_centre,'-',color = 'black',alpha = 0.5,label=r'$\rho(\xi=0,t)$')
-    ax2_1.set_xlabel("temps $t$ en $ms$")
-    ax2_1.set_ylabel(r"$\rho$ en $kg.m^{-3}$")
-    ax2_1.fill_between(t_data*1e3,rho_centre,mask,where=(rho_centre>mask),color = 'red', alpha = 0.8, label = 'Contraction', interpolate=True)
-    ax2_1.fill_between(t_data*1e3,rho_centre,mask,where=(rho_centre<mask), color ='cyan', alpha = 0.8, label = 'Gonflement', interpolate = True)
-    ax2_1.legend(loc='best')
-    ax2_1.grid(True)
-    ax2_1.set_title(f"Evolution de rho au fil du temps \n lors de l'oscillation de l'étoile à neutron {titre_etude}")
+        ax2_1 = fig2_1.add_subplot(len(A_values)//2 + 1,2,A_values.index(a)+1)
+        # Évolution temporelle de la densité centrale
+        ax2_1.plot(t_data_listA[A_values.index(a)]*1e3,rho_centre_listA[A_values.index(a)],'-',color = 'black',alpha = 0.5,label=fr'$\rho(\xi=0,t), A = {a}$')
+        ax2_1.set_xlabel("temps $t$ en $ms$")
+        ax2_1.set_ylabel(r"$\rho$ en $kg.m^{-3}$")
+        ax2_1.fill_between(t_data_listA[A_values.index(a)]*1e3,rho_centre_listA[A_values.index(a)],mask,where=(rho_centre_listA[A_values.index(a)]>mask),color = 'red', alpha = 0.8, label = 'Contraction', interpolate=True)
+        ax2_1.fill_between(t_data_listA[A_values.index(a)]*1e3,rho_centre_listA[A_values.index(a)],mask,where=(rho_centre_listA[A_values.index(a)]<mask), color ='cyan', alpha = 0.8, label = 'Gonflement', interpolate = True)
+        ax2_1.grid(True)
+        ax2_1.legend(loc='best')
+    
+    fig2_1.suptitle(f"Evolution de rho au fil du temps selon différentes amplitudes lors de l'oscillation de l'étoile à neutron \n {titre_etude_A}", fontsize = 13)
+    
+    # plt.savefig(f"evolution de rho(t) [diff Amplitude] ({titre_etude}).pdf")
 
     plt.tight_layout()
     plt.show()
@@ -512,6 +536,7 @@ if __name__ == "__main__" :
     ax2_2.grid(True)
     ax2_2.set_title(f"Évolution des perturbations spatiales de densité\n{titre_etude}")
 
+    plt.savefig(f"Profil de rho(t) ({titre_etude}).pdf")
     plt.tight_layout()
     plt.show()
 
@@ -535,7 +560,7 @@ if __name__ == "__main__" :
     # Construction de la carte de chaleur.
     # La transposition .T permet d'adapter la matrice aux axes de pcolormesh.
     # La palette divergente (RdBu_r) distingue les perturbations positives et négatives.
-    im_rho = ax2_3.pcolormesh(t_data*1e3,xi,delta_rho.T,cmap='RdBu_r',shading='auto')
+    im_rho = ax2_3.pcolormesh(t_data[::100]*1e3,xi,delta_rho[::100].T,cmap='RdBu_r',shading='auto')
 
     # Elle indique l'amplitude physique des perturbations de densité en kg.m^-3.
     fig2_3.colorbar(im_rho,ax=ax2_3,label=r'$\delta\rho$ ($kg.m^{-3}$)')
@@ -544,12 +569,13 @@ if __name__ == "__main__" :
     legende = [Patch(facecolor='red', label=r'$\delta\rho > 0$ : Surdensité'),Patch(facecolor='blue', label=r'$\delta\rho < 0$ : Sous-densité'),Patch(facecolor='white', edgecolor='black',label=r'$\delta\rho \approx 0$ : Équilibre')]
 
     ax2_3.legend(handles=legende,loc='upper left',fontsize=10,framealpha=0.9)
-    ax2_3.set_xlim(0, 1) # Pour une meilleur observation 
+    ax2_3.set_xlim(0,1) # Pour une meilleur observation 
     ax2_3.set_xlabel("Temps (ms)")
+    ax2_3.set_ylim(0,1)
     ax2_3.set_ylabel(r"$\xi$")
     ax2_3.grid(True)
     ax2_3.set_title(f"Évolution spatio-temporelle des perturbations de densité\n{titre_etude}")
-
+    plt.savefig(f"Carte de chaleur de rho ({titre_etude}).pdf")
     plt.tight_layout()
     plt.show()
 
@@ -586,8 +612,8 @@ if __name__ == "__main__" :
     ax2_4.set_ylabel("Perturbation relative centrale")
     ax2_4.legend(loc='best')
     ax2_4.grid(True)
-
     ax2_4.set_title(f"Évolution relative de la densité centrale\n{titre_etude}")
+    plt.savefig(f'Perturbation relative de rho_centre ({titre_etude}).pdf')
 
     #-----------------------------------------------
     # Amplitude relative maximale des perturbations
@@ -620,9 +646,9 @@ if __name__ == "__main__" :
     ax2_5.set_ylabel("Amplitude relative maximale")
     ax2_5.legend(loc='best')
     ax2_5.grid(True)
-
     ax2_5.set_title(f"Amplitude maximale des perturbations de densité\n{titre_etude}")
 
+    plt.savefig(f"Amplitude max delta rho ({titre_etude}).pdf")
     plt.tight_layout()
     plt.show()
 
@@ -649,6 +675,7 @@ if __name__ == "__main__" :
     ax2_6.set_title(f"Distribution des valeurs de densité centrale\n{titre_etude}")
     ax2_6.legend(loc='best')
 
+    plt.savefig(f"Histogramme rho_centre ({titre_etude}).pdf")
     plt.tight_layout()
     plt.show()
 
@@ -665,11 +692,18 @@ if __name__ == "__main__" :
     # - les éventuels déphasages entre les couches stellaires ;
     # - l'amplitude des oscillations radiales.
 
-    ## Extraction des grandeurs nécessaires
-    v_centre = v_data[:,n_fixe//2]                      # Vitesse au centre de l'étoile.
-    v_surface = v_data[:,0]                             # Vitesse radiale à la surface physique de l'étoile.
-    v_moy = [np.mean(v_data[i]) for i in range(nt)]     # Moyenne des valeurs  s de vitesse à chaque instant.
-    v_mat = v_data                                      # Tableau complet des vitesses spatio-temporelles.
+    # Extraction des grandeurs nécessaires
+    v_centre_listA = [resultats_listA[i]["v"][:,n_fixe//2] for i in range(len(A_values))]                     # Vitesse au centre de l'étoile.
+    v_centre = resultats_listA[A_values.index(A_fixe)]["v"][:,n_fixe//2]
+    
+    v_surface_listA = [resultats_listA[i]["v"][:,0] for i in range(len(A_values))]                            # Vitesse radiale à la surface physique de l'étoile.
+    v_surface = resultats_listA[A_values.index(A_fixe)]["v"][:,0]
+    
+    v_moy_listA = [np.mean(resultats_listA[i]["v"][j]) for i in range(len(A_values)) for j in range(nt)]       # Moyenne des valeurs  s de vitesse à chaque instant.
+    v_moy = [np.mean(resultats_listA[A_values.index(A_fixe)]["v"][j]) for j in range(nt)]
+    
+    v_mat_listA = [resultats_listA[i]["v"] for i in range(len(A_values))]                                      # Tableau complet des vitesses spatio-temporelles.
+    v_mat = resultats_listA[A_values.index(A_fixe)]["v"]
 
     #-----------------------------------------------
     # Evolution temporelle de la vitesse de surface
@@ -691,17 +725,22 @@ if __name__ == "__main__" :
 
     ## Affichage
     fig3_1 = plt.figure(dpi=100, figsize=(11,5))
-    ax3_1 = fig3_1.add_subplot()
 
-    ax3_1.plot(t_data*1e3,v_surface*1e-3,'-',color='black', alpha=0.6,label=r'$v(\xi=1,t)$')
-    ax3_1.fill_between(t_data*1e3,v_surface*1e-3,0, where=(v_surface>0),color='cyan', alpha = 0.8, interpolate = True,label='dilatation')
-    ax3_1.fill_between(t_data*1e3,v_surface*1e-3,0, where=(v_surface<0), color = 'red',alpha = 0.8, interpolate = True,label='contraction')
-    ax3_1.set_xlabel("temps $t$ en $ms$")
-    ax3_1.set_ylabel(r"$v$ en $km.s^{-1}$")
-    ax3_1.legend(loc='best')
-    ax3_1.grid(True)
-    ax3_1.set_title(f"Evolution de v au fil du temps \n lors de l'oscillation de l'étoile à neutron {titre_etude}")
+    for a in A_values :
 
+        ax3_1 = fig3_1.add_subplot(len(A_values)//2+1,2,A_values.index(a)+1)
+
+        ax3_1.plot(t_data_listA[A_values.index(a)]*1e3,v_surface_listA[A_values.index(a)]*1e-3,'-',color='black', alpha=0.5,label=fr'$v(\xi=1,t), A = {a}$')
+        ax3_1.fill_between(t_data_listA[A_values.index(a)]*1e3,v_surface_listA[A_values.index(a)]*1e-3,0, where=(v_surface_listA[A_values.index(a)]>0),color='cyan', alpha = 0.8, interpolate = True,label='dilatation')
+        ax3_1.fill_between(t_data_listA[A_values.index(a)]*1e3,v_surface_listA[A_values.index(a)]*1e-3,0, where=(v_surface_listA[A_values.index(a)]<0), color = 'red',alpha = 0.8, interpolate = True,label='contraction')
+        ax3_1.set_xlabel("temps $t$ en $ms$")
+        ax3_1.set_ylabel(r"$v$ en $km.s^{-1}$")
+        ax3_1.legend(loc='best')
+        ax3_1.grid(True)
+    
+    fig3_1.suptitle(f"Evolution de v au fil du temps \n lors de l'oscillation de l'étoile à neutron {titre_etude_A}")
+
+    # plt.savefig(f"Evolution de v(t) ({titre_etude}).pdf")
     plt.tight_layout()
     plt.show()
 
@@ -748,6 +787,7 @@ if __name__ == "__main__" :
     ax3_21.legend(loc='best')
     ax3_21.grid(True)
     ax3_21.set_title(f"Profils spatiaux de vitesse\n{titre_etude}")
+    plt.savefig(f"Profil des vitesses totales ({titre_etude}).pdf")
 
     ## Variation de vitesse ## (complémentaire)
     # Met en évidence les modifications du champ de vitesse depuis la perturbation initiale. (comparaison à temps t et 0)
@@ -766,6 +806,7 @@ if __name__ == "__main__" :
     ax3_22.grid(True)
     ax3_22.set_title(f"Perturbations spatiales de vitesse\n{titre_etude}")
 
+    plt.savefig(f"Profil des variations de vitesse ({titre_etude}).pdf")
     plt.tight_layout()
     plt.show()
 
@@ -790,7 +831,7 @@ if __name__ == "__main__" :
     ax3_3 = fig3_3.add_subplot()
 
     # Construction de la carte de chaleur.
-    im_v = ax3_3.pcolormesh(t_data*1e3, xi,v_mat.T,cmap='RdBu_r',shading='auto') 
+    im_v = ax3_3.pcolormesh(t_data[::100]*1e3, xi,v_mat[::100].T,cmap='RdBu_r',shading='auto') 
     
     # Barre de couleur
     fig3_3.colorbar(im_v,ax =ax3_3, label=r'$ v (m.s^{-1})$')
@@ -806,6 +847,7 @@ if __name__ == "__main__" :
     ax3_3.grid(True)
     ax3_3.set_title(f"Etude du comportement oscillatoire de l'étoile à neutron via v \n {titre_etude}")
 
+    plt.savefig(f"Carte de chaleur de v ({titre_etude}).pdf")
     plt.tight_layout()
     plt.show()
 
@@ -832,6 +874,7 @@ if __name__ == "__main__" :
     ax3_4.grid()
     ax3_4.set_title(f"Distribution des vitesses radiales de surface\n{titre_etude}")
 
+    plt.savefig(f"Histogramme des vitesses surfaciques ({titre_etude}).pdf")
     plt.tight_layout()
     plt.show()
 
@@ -849,7 +892,8 @@ if __name__ == "__main__" :
     # - de comparer les oscillations globales avec les variations de densité centrale.
 
     ## Extraction des grandeurs nécessaires
-    R_mat = R_data # Tableau complet des rayons de l'étoile
+    R_mat_listA = [resultats_listA[i]["R"] for i in range(len(A_values))] # Tableau complet des rayons de l'étoile
+    R_mat = resultats_listA[A_values.index(A_fixe)]["R"]
 
     #----------------------------------
     # Evolution temporelle du rayon
@@ -862,22 +906,27 @@ if __name__ == "__main__" :
     # - une éventuelle augmentation ou diminution d'amplitude ;
     # - la présence possible de plusieurs composantes oscillatoires dans le signal.
 
-    ## Affichage
+    # ## Affichage
+
     fig4_1 = plt.figure(dpi=100, figsize=(11,5))
-    ax4_1 = fig4_1.add_subplot()
+    
+    for a in A_values :
 
-    ax4_1.plot(t_data*1e3, R_data*1e-3, '-', color = 'blue', label = "$R(t)$")
-    ax4_1.set_xlabel("temps $t$ en $ms$")
-    ax4_1.set_ylabel("$R$ en $km$")
-    ax4_1.legend(loc='best')
-    ax4_1.grid(True)
-    ax4_1.set_title(f"Evolution de R au fil du temps \n lors de l'oscillation de l'étoile à neutron {titre_etude}")
+        ax4_1 = fig4_1.add_subplot(len(A_values)//2 + 1,2,A_values.index(a)+1)
 
+        ax4_1.plot(t_data_listA[A_values.index(a)]*1e3, R_mat_listA[A_values.index(a)]*1e-3, '-', color = 'blue', label = f"$R(t), A = {a}$")
+        ax4_1.set_xlabel("temps $t$ en $ms$")
+        ax4_1.set_ylabel("$R$ en $km$")
+        ax4_1.legend(loc='best')
+        ax4_1.grid(True)
+
+    # plt.savefig(f"Evolution du rayon de l'étoile ({titre_etude}).pdf")
+    fig4_1.suptitle(f"Evolution de R au fil du temps \n lors de l'oscillation de l'étoile à neutron {titre_etude_A}")
     plt.tight_layout()
     plt.show()
 
     #-----------------------------------------------
-    # Simulation de l'étoile oscillante (amplifiée)
+    # Simulation de l'étoile oscillante 
     #-----------------------------------------------
 
     # Représente de manière visuelle l'oscillation de l'étoile via les valeurs de R calculée
@@ -890,7 +939,7 @@ if __name__ == "__main__" :
     phi, theta = np.meshgrid(phi, theta)
     
     # Récupération des valeurs de la sphère fixes
-    valeurs_sph_fixes = sphere_numerique(R0_ref) # Coordonnées de la sphère fixe
+    valeurs_sph_fixes = sphere_numerique(R_mat[0]*R0_ref) # Coordonnées de la sphère fixe
     x_fixe, y_fixe, z_fixe = valeurs_sph_fixes[0], valeurs_sph_fixes[1], valeurs_sph_fixes[2]
            
     ## Affichage simulation 
@@ -898,8 +947,9 @@ if __name__ == "__main__" :
     ax1 = fig1.add_subplot(111, projection='3d')
 
     ## Simulation animée de l'oscillation de l'étoile
-    oscillation = FuncAnimation(fig1,sphere_physique_osc,frames=len(R_evolution_code),interval=20)
-        
+    oscillation = FuncAnimation(fig1,sphere_physique_osc,frames=len(R_mat),interval=30)
+
+    plt.savefig(f"Simulation de l'oscillation de l'étoile à neutron ({titre_etude}).pdf")
     plt.tight_layout()
     plt.show()
 
@@ -918,7 +968,7 @@ if __name__ == "__main__" :
     # L'utilisation des perturbations relatives permet de comparer deux grandeurs physiques différentes sur une même échelle sans dimension.
 
     ## Perturbation relative du rayon ##
-    delta_R = (R_data - R_data[0]) / R_data[0]
+    delta_R = (R_mat - R_mat[0]) / R_mat[0]
 
     ## Perturbation relative de densité centrale ##
     delta_rho_c = (rho_centre - rho_c_phys) / rho_c_phys
@@ -932,9 +982,10 @@ if __name__ == "__main__" :
     ax4_2.axhline(0, color='black', linestyle='--', linewidth=0.8) # correspond à l'absence de perturbation 
     ax4_2.set_xlabel("Temps (ms)")
     ax4_2.set_ylabel("Perturbations relatives")
-    ax4_2.legend()
-    ax4_2.grid()
+    ax4_2.legend(loc='best')
+    ax4_2.grid(True)
 
+    plt.savefig(f"Comparaison des perturbations relatives ({titre_etude}).pdf")
     plt.tight_layout()
     plt.show()
     
@@ -955,8 +1006,8 @@ if __name__ == "__main__" :
     # Nous conservons ainsi principalement les variations temporelles liées aux oscillations.
 
     # Rayon
-    signal_R = np.array(R_data)
-    signal_R -= np.mean(R_data)
+    signal_R = np.array(R_mat)
+    signal_R -= np.mean(R_mat)
 
     # Vitesse de surface
     signal_V = np.array(v_surface)
@@ -970,7 +1021,7 @@ if __name__ == "__main__" :
     # La vitesse du son est reliée à l'équation d'état polytropique par :
     # c_s² = dp/drho = gamma*K*rho**(gamma-1)
     # Cette grandeur caractérise la propagation des perturbations de pression dans le fluide.
-    v_son_moy = np.sqrt(gamma*K_num*np.array(rho_moy)**(gamma-1)*c**2)
+    v_son_moy = np.sqrt(gamma*K_phys*np.array(rho_moy)**(gamma-1)*c**2)
 
     # Construction du signal temporel
     signal_Vson = np.array(v_son_moy)
@@ -980,7 +1031,9 @@ if __name__ == "__main__" :
 
     ## Regroupement des signaux ##
     signal = np.array([signal_R, signal_V, signal_Rho, signal_Vson])
+    # signal = np.array([signal_R])
     signal_com = ["R","V","Rho","Vson"]
+    # signal_com = ["R"]
     unites = {"R": "m","V": r"m.s$^{-1}$","Rho": r"kg.m$^{-3}$","Vson": r"m.s$^{-1}$"}
 
     ## Echantillonage ##
@@ -1059,7 +1112,6 @@ if __name__ == "__main__" :
         # Identifier plusieurs composantes fréquentielles significatives dans le spectre.
         
         # La fonction find_peaks() recherche les maxima locaux.
-        
         # Le paramètre prominence permet de sélectionner les pics suffisamment marqués par rapport à leur environnement spectral.
         # Le seuil retenu correspond ici à 1 % de l'amplitude maximale du spectre.
 
@@ -1093,7 +1145,8 @@ if __name__ == "__main__" :
         ax.set_yscale('log')
         ax.grid(True,which="both", axis="both", linestyle="-")
         ax.legend(loc='best')
-        
+
+    plt.savefig(f"Représentation spectrales de diff signaux ({titre_etude}).pdf")    
     plt.tight_layout(rect=[0,0,1,0.95]) # position des graphes spécfiques pour les titres
 
     plt.show()
