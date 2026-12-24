@@ -334,31 +334,6 @@ def F_geometrique_spec(v):
 
     return L
 
-def F_spatiotemp_poisson_spec(rho, R, U, Dc):
-    """
-    Calcul de l'équation pour déterminer le potentiel à chaque temps hors de l'approximation de Cowling
-
-    Cette équation devra être résolue spatialement à chaque instant de la simulation afin de déterminer le potentiel
-    gravitationnel associé à la distribution de densité.
-
-    Paramètres
-    ----------
-    rho : ndarray, shape (N,)   > Profil spatial de densité à l'instant considéré.
-    R : float                   > Rayon stellaire à l'instant considéré.
-    U : ndarray, shape (N,)     > Profil du potentiel gravitationnel. Son rôle exact dans la résolution reste à définir.
-    Dc : ndarray, shape (N, N)  > Matrice de dérivation dans l'espace des coefficients de Tchebychev.
-
-    Retour
-    ------
-    À définir 
-
-    """
-
-    # Equation spatiale à résoudre
-    # d2U/dxi2 + 2/xi*dU/dxi = (4*pi*G*r0**2) * R**2 * rho (à résoudre)
-
-    pass
-
 #=========================================
 # Fonction Globale
 #=========================================
@@ -426,26 +401,7 @@ def F_global_geometrique(t,Y):
     # Extraction du profil de vitesse
     _ , v , _ = Y
 
-    return F_geometrique_spec(v)
-
-def F_global_poisson(t, Y):
-    """
-    Fonction intermédiaire permettant de déterminer le potention hors de l'approximation de Cowling
-
-    Paramètres
-    ----------
-    t : float           > Instant considéré.
-    Y : list            > État global du système (à adapter avec la résolution)
-
-    Retour
-    ------
-    À définir lors de l'implémentation.
-
-    """
-    # Récupération des grandeurs nécessaires
-    # À définir lors de l'implémentation.
-
-    pass
+    return F_geometrique_spec(v)   
 
 #===================================
 # Résolution Temporelle
@@ -751,11 +707,11 @@ if __name__ == "__main__":
 
     ## Amplitude pour la vitesse initiales 
     # A_values = [0.0005, 0.0001, 0.001, 0.005,0.01]
-    A_values = [0.0001]
+    A_values = [0]
 
     ## Spatiales
-    N = [10,20,30,33,40] # Nombre de points de grille
-    # N = [33]
+    # N = [10,20,30,33,40] # Nombre de points de grille
+    N = [33]
 
     # Construction des grilles de Tchebychev
     Xi = [np.cos(np.pi*np.arange(n)/(n-1)) for n in N]
@@ -764,8 +720,8 @@ if __name__ == "__main__":
     ii = np.arange(0,len(N),1)
 
     ## Temporelles
-    H = [0.01, 0.005, 0.002, 0.001,0.0005] # Liste des pas temporels étudiés en unités de code.
-    # H = [0.001]
+    # H = [0.01, 0.005, 0.002, 0.001,0.0005] # Liste des pas temporels étudiés en unités de code.
+    H = [0.001]
 
     #============================================
     # Mise en marche de la simulation numérique
@@ -794,7 +750,7 @@ if __name__ == "__main__":
             R_init = r0_num # Rayon initial en unités de code
 
             # Configuration de l'étude
-            perturbation = "avec"
+            perturbation = "sans"
             # approximation = "sans"
 
             # Conditions initiales (en unité de code) du système couplé
